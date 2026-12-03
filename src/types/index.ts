@@ -188,6 +188,20 @@ export interface Paiement {
   created_at: string;
 }
 
+/** Pièce d'identité déposée par la famille (module piece_identite). */
+export interface PieceIdentite {
+  id: string;
+  eleve_id: string;
+  /** 'eleve' = la pièce du candidat au BIA, 'parent' = celle du signataire. */
+  titulaire: "eleve" | "parent";
+  titulaire_nom: string | null;
+  fichier_path: string;
+  fichier_nom: string | null;
+  fichier_taille: number | null;
+  deposee_par: string | null;
+  deposee_le: string;
+}
+
 export interface Parametre {
   id: string;
   cle: string;

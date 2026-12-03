@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import type { Editeur } from "@/lib/legal";
 import type { Contrat } from "@/lib/contrats";
 import { corpsContrat, parties, sousTitre, titreContrat, type Bloc } from "@/lib/contratContenu";
+import { sain } from "@/lib/pdfTexte";
 
 // Mise en page du contrat en PDF. pdf-lib ne sait que poser du texte à des
 // coordonnées : la césure des lignes, les sauts de page et les tableaux sont
@@ -16,26 +17,6 @@ const NAVY = rgb(0.106, 0.227, 0.361);
 const NOIR = rgb(0.1, 0.1, 0.1);
 const GRIS = rgb(0.42, 0.45, 0.5);
 const TRAIT = rgb(0.85, 0.87, 0.9);
-
-/**
- * Les polices standard de PDF n'encodent que le jeu WinAnsi. Les accents
- * français y sont, mais pas tout : on remplace ce qui n'y passerait pas plutôt
- * que de laisser la génération échouer sur un caractère.
- */
-function sain(texte: string): string {
-  return (texte ?? "")
-    .replace(/’/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/—/g, "-")
-    .replace(/–/g, "-")
-    .replace(/…/g, "...")
-    .replace(/ /g, " ")
-    .replace(/[•●]/g, "-")
-    .replace(/✓/g, "x")
-    // Tout ce qui sort du Latin-1 imprimable devient un point d'interrogation
-    // visible plutôt qu'une erreur silencieuse.
-    .replace(/[^ -~ -ÿŒœ€]/g, "?");
-}
 
 /** Découpe un texte en lignes qui tiennent dans la largeur donnée. */
 function couper(texte: string, font: PDFFont, taille: number, largeur: number): string[] {
