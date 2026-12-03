@@ -34,6 +34,7 @@ import {
   Building2,
   FlaskConical,
   GraduationCap,
+  IdCard,
 } from "lucide-react";
 import { MODULES, MODULE_BY_NAV_KEY } from "@/lib/modules";
 
@@ -59,6 +60,7 @@ const iconMap: Record<string, any> = {
   Building2,
   FlaskConical,
   GraduationCap,
+  IdCard,
 };
 
 function getNav(roles: string[]) {
