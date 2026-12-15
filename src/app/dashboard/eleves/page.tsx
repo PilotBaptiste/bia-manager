@@ -27,10 +27,12 @@ import {
   Check,
   Phone,
   KeyRound,
+  IdCard,
 } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
 import InvitationParentsModal, { regrouperParents, type ParentInvitable } from "@/components/InvitationParentsModal";
 import { anneeSession, dateNaissanceMin, eligiblePrimeFfa, libellePrimeFfa, MONTANT_PRIME_FFA } from "@/lib/primeFfa";
+import { attestationOk, estMajeur, FILTRE_ATTESTATION_MANQUANTE } from "@/lib/majorite";
 import { fromDb } from "@/components/DesiderataGrid";
 
 function Dot({ ok }: { ok: boolean }) {
@@ -165,6 +167,7 @@ export default function ElevesPage() {
   const hasExportFFA = useModule("export_ffa");
   const hasVol3 = useModule("vol3_ulm");
   const hasSecondParent = useModule("second_parent");
+  const hasPieceIdentite = useModule("piece_identite");
   const [showParent2, setShowParent2] = useState(false);
   // Réglage du club : autoriser le vol 2 même sans le BIA
   const [vol2SansBia, setVol2SansBia] = useState(false);
@@ -216,6 +219,10 @@ export default function ElevesPage() {
   // undefined = not loaded yet, null = no établissement restriction
   const [scopeEtabIds, setScopeEtabIds] = useState<string[] | null | undefined>(undefined);
   const [inviteOuvert, setInviteOuvert] = useState(false);
+  // Pièces d'identité de l'élève consulté : lues à l'ouverture de la fiche,
+  // jamais avec la liste — on ne promène pas ces lignes sur 50 élèves.
+  const [pieces, setPieces] = useState<any[] | null>(null);
+  const [cniEnCours, setCniEnCours] = useState(false);
   const requestIdRef = useRef(0);
 
   const filterKey = JSON.stringify([selectedAnneeId, debouncedQ, fEtab, fPaiement, fAttest, fVol1, fBia, fPrime, anneeExamen]);
@@ -232,7 +239,10 @@ export default function ElevesPage() {
     for (const w of words) q = q.or(SEARCH_FIELDS.map((f) => `${f}.ilike.%${w}%`).join(","));
     if (fEtab !== "all") q = q.eq("etablissement_id", fEtab);
     if (fPaiement !== "all") q = q.eq("paiement_effectue", fPaiement === "oui");
-    if (fAttest !== "all") q = q.eq("attestation_signee", fAttest === "oui");
+    // « Non signée » sert à relancer les familles : un élève majeur, qui n'a
+    // aucune attestation à fournir, n'a rien à faire dans cette liste.
+    if (fAttest === "oui") q = q.eq("attestation_signee", true);
+    if (fAttest === "non") q = q.eq("attestation_signee", false).or(FILTRE_ATTESTATION_MANQUANTE());
     if (fVol1 !== "all") q = q.eq("vol1_effectue", fVol1 === "oui");
     if (fBia === "admis") q = q.not("bia_resultat", "is", null).neq("bia_resultat", "Non admis");
     if (fBia === "non") q = q.or("bia_resultat.is.null,bia_resultat.eq.Non admis");
@@ -371,6 +381,21 @@ export default function ElevesPage() {
     else setEmailLogs([]);
   }, [selected?.id]);
 
+  async function chargerPieces(eleveId: string) {
+    setPieces(null);
+    const { data } = await supabase
+      .from("pieces_identite")
+      .select("id, titulaire, titulaire_nom, fichier_nom, deposee_le")
+      .eq("eleve_id", eleveId);
+    setPieces(data || []);
+  }
+
+  useEffect(() => {
+    if (!hasPieceIdentite) return;
+    if (selected?.id) chargerPieces(selected.id);
+    else setPieces(null);
+  }, [selected?.id, hasPieceIdentite]);
+
   // Current page rows, already filtered server-side
   const filtered = eleves;
 
@@ -382,10 +407,63 @@ export default function ElevesPage() {
   const isPiloteOnly = !!profile && profile.roles?.includes("pilote") && !profile.roles?.includes("superadmin") && !profile.roles?.includes("coordinateur") && !profile.roles?.includes("gerant");
   const isSuperadmin = !!profile?.roles?.includes("superadmin");
   const canBulk = isSuperadmin || !!profile?.roles?.includes("gerant");
+  // La copie d'une carte d'identité ne descend pas plus bas que l'administration
+  // du club : ni pilote, ni gérant d'établissement, ni formateur.
+  const peutVoirCni = hasPieceIdentite && (isSuperadmin || !!profile?.roles?.includes("coordinateur"));
   // Qui peut envoyer un email d'accès : les mêmes rôles que /api/invite accepte.
   const canInviter = isSuperadmin || !!profile?.roles?.includes("coordinateur") || !!profile?.roles?.includes("gerant");
   // Bulk actions only ever touch rows the user can currently see.
   const visibleSelected = filtered.filter((e) => selectedIds.has(e.id));
+
+  /** Retire un document et toutes les lignes qui le désignent. */
+  async function supprimerPiece(piece: any) {
+    const { data: jumelles } = await supabase
+      .from("pieces_identite")
+      .select("id")
+      .eq("fichier_path", piece.fichier_path);
+    const { error } = await supabase
+      .from("pieces_identite")
+      .delete()
+      .eq("fichier_path", piece.fichier_path);
+    if (error) {
+      toast.error(`Suppression impossible (${error.message})`);
+      return;
+    }
+    await supabase.storage.from("pieces-identite").remove([piece.fichier_path]);
+    toast.success(
+      (jumelles?.length ?? 1) > 1
+        ? "Piece d'identite supprimee (elle etait rattachee a plusieurs eleves)"
+        : "Piece d'identite supprimee",
+    );
+    if (selected?.id) chargerPieces(selected.id);
+  }
+
+  /** Toutes les pièces d'identité de la sélection courante, en un seul PDF. */
+  async function telechargerToutesLesCni() {
+    setCniEnCours(true);
+    try {
+      const params = new URLSearchParams();
+      if (selectedAnneeId) params.set("annee_id", selectedAnneeId);
+      if (fEtab !== "all") params.set("etablissement_id", fEtab);
+      const res = await fetch(`/api/piece-identite/toutes?${params}`);
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        toast.error(json.error || "Téléchargement impossible");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pieces-identite_${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Téléchargement impossible");
+    } finally {
+      setCniEnCours(false);
+    }
+  }
 
   function calcPrix(aeronefId: string, minutes: string): string {
     if (!aeronefId || !minutes) return "";
@@ -1229,6 +1307,12 @@ export default function ElevesPage() {
                   Attestation
                 </span>
               </label>
+              {estMajeur(form.date_naissance) && !form.attestation_signee && (
+                <p className="mb-2 text-[11px] text-gray-400">
+                  Eleve majeur : aucune autorisation parentale n&apos;est requise, et son
+                  absence ne bloque ni la reservation ni le vol.
+                </p>
+              )}
               {form.attestation_signee && (
                 <>
                   <div className="mb-2">
@@ -2111,7 +2195,7 @@ export default function ElevesPage() {
                 />
               )}
             </Section>
-            <Section title="Attestation">
+            <Section title="Attestation parentale">
               {s.attestation_signee ? (
                 <>
                   <InfoRow
@@ -2145,6 +2229,12 @@ export default function ElevesPage() {
                     </div>
                   )}
                 </>
+              ) : estMajeur(s.date_naissance) ? (
+                <InfoRow
+                  label="Statut"
+                  value="Non requise - eleve majeur"
+                  accent="text-gray-500"
+                />
               ) : (
                 <InfoRow
                   label="Statut"
@@ -2153,7 +2243,54 @@ export default function ElevesPage() {
                 />
               )}
             </Section>
-            {s.paiement_effectue && s.attestation_signee && s.parent_email && (
+            {peutVoirCni && (
+              <Section title="Piece d'identite">
+                {pieces === null ? (
+                  <p className="py-1.5 text-sm text-gray-400">Chargement...</p>
+                ) : (
+                  ([["eleve", "Eleve"], ["parent", "Responsable legal"]] as const)
+                    .filter(([t]) => t === "eleve" || !estMajeur(s.date_naissance))
+                    .map(([t, libelle]) => {
+                      const pi = pieces.find((x: any) => x.titulaire === t);
+                      return (
+                        <div key={t} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+                          <span className="text-gray-500">{libelle}</span>
+                          {pi ? (
+                            <span className="flex items-center gap-1.5">
+                              <a
+                                href={`/api/piece-identite/download?id=${pi.id}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn-secondary btn-sm"
+                                title={`Deposee le ${new Date(pi.deposee_le).toLocaleDateString("fr-FR")}`}
+                              >
+                                <Download className="w-3.5 h-3.5" /> PDF
+                              </a>
+                              <button
+                                onClick={() =>
+                                  setConfirmAction({
+                                    title: "Supprimer la piece d'identite",
+                                    message: `Supprimer definitivement la piece d'identite de ${pi.titulaire_nom || libelle.toLowerCase()} ? La famille pourra en deposer une nouvelle depuis son espace.`,
+                                    variant: "danger",
+                                    onConfirm: () => { supprimerPiece(pi); },
+                                  })
+                                }
+                                className="btn-secondary btn-sm text-red-500 hover:text-red-700"
+                                title="Supprimer ce document"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="font-medium text-red-600">Non deposee</span>
+                          )}
+                        </div>
+                      );
+                    })
+                )}
+              </Section>
+            )}
+            {s.paiement_effectue && attestationOk(s) && s.parent_email && (
               <Section title="">
                 <button
                   onClick={() => {
@@ -2658,6 +2795,17 @@ export default function ElevesPage() {
           {!isPiloteOnly && hasExportFFA && (
             <button onClick={exportFFA} className="btn-secondary btn-sm" title="Export PDF liste BIA pour la FFA">
               <Download className="w-3.5 h-3.5" /> FFA
+            </button>
+          )}
+          {peutVoirCni && (
+            <button
+              onClick={telechargerToutesLesCni}
+              disabled={cniEnCours}
+              className="btn-secondary btn-sm"
+              title="Un seul PDF avec toutes les pieces d'identite deposees"
+            >
+              {cniEnCours ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <IdCard className="w-3.5 h-3.5" />}
+              Toutes les CNI
             </button>
           )}
           {!isPiloteOnly && (

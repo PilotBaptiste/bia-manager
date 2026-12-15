@@ -9,6 +9,7 @@ import BoutonPaiement from "@/components/BoutonPaiement";
 import { getClubInfo } from "@/lib/club";
 import { inActiveEtab } from "@/lib/etablissements";
 import { anneeAffichee, type AnneeAffichee } from "@/lib/annee";
+import { estMajeur } from "@/lib/majorite";
 
 // ─── Stat Card ──────────────────────────────────────────
 function Stat({ icon: Icon, label, value, sub, color = "bg-brand-50 text-brand-500" }: any) {
@@ -287,7 +288,7 @@ async function DashboardGerant({ supabase, profile, annee }: { supabase: any; pr
                 </div>
                 <div className="flex items-center gap-3 text-xs">
                   <span className="flex items-center gap-1"><span className={s.paiement_effectue ? "dot-success" : "dot-danger"} /> Paie.</span>
-                  <span className="flex items-center gap-1"><span className={s.attestation_signee ? "dot-success" : "dot-danger"} /> Att.</span>
+                  <span className="flex items-center gap-1"><span className={s.attestation_signee || estMajeur(s.date_naissance) ? "dot-success" : "dot-danger"} /> Att.</span>
                   <span className="flex items-center gap-1"><span className={s.vol1_effectue ? "dot-success" : "dot-danger"} /> Vol</span>
                   {s.bia_resultat && <span className="badge bg-emerald-50 text-emerald-600">{s.bia_resultat}</span>}
                 </div>
@@ -314,6 +315,19 @@ async function DashboardParent({ supabase, profile }: { supabase: any; profile: 
   const paiementEnLigne = (profile.modules || []).includes("paiement_en_ligne");
   const prixInscription = parseFloat(String(prixParam?.valeur ?? "")) || 0;
 
+  // Pièces d'identité : la famille doit voir ce qui manque sans avoir à
+  // fouiller le menu. On ne lit que les titulaires, jamais les fichiers.
+  const pieceIdentiteActive = (profile.modules || []).includes("piece_identite");
+  const { data: piecesRows } =
+    pieceIdentiteActive && enfants.length > 0
+      ? await supabase
+          .from("pieces_identite")
+          .select("eleve_id, titulaire")
+          .in("eleve_id", enfants.map((e: any) => e.id))
+      : { data: [] };
+  const aPiece = (eleveId: string, titulaire: string) =>
+    (piecesRows || []).some((p: any) => p.eleve_id === eleveId && p.titulaire === titulaire);
+
   // Show onboarding modal if profile incomplete
   // Check nom + prenom + telephone — ensures parents who had their account deleted+recreated
   // (and kept their old profile row) still go through onboarding if telephone is missing
@@ -339,6 +353,12 @@ async function DashboardParent({ supabase, profile }: { supabase: any; profile: 
           const activeRes = (e.reservations || []).filter((r: any) => r.statut !== "annule");
           const vol1Res = activeRes.find((r: any) => r.type_vol === 1 && r.statut !== "annule");
           const vol2Res = activeRes.find((r: any) => r.type_vol === 2 && r.statut !== "annule");
+          // Un élève majeur signe pour lui-même : rien à autoriser, et rien
+          // qui doive le retenir avant son vol de découverte.
+          const majeur = estMajeur(e.date_naissance);
+          const autorisationOk = majeur || e.attestation_signee;
+          // Un mineur, c'est deux pièces : la sienne et celle du responsable.
+          const piecesOk = aPiece(e.id, "eleve") && (majeur || aPiece(e.id, "parent"));
           return (
           <div key={e.id} className="card mb-4">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-gray-100">
@@ -363,14 +383,31 @@ async function DashboardParent({ supabase, profile }: { supabase: any; profile: 
               </div>
 
               {/* Attestation */}
-              <div className={`p-3 rounded-lg ${e.attestation_signee ? "bg-emerald-50" : "bg-red-50"}`}>
+              <div className={`p-3 rounded-lg ${e.attestation_signee ? "bg-emerald-50" : majeur ? "bg-gray-50" : "bg-red-50"}`}>
                 <p className="text-xs font-semibold text-gray-500 mb-1">Attestation parentale</p>
                 {e.attestation_signee ? (
                   <p className="text-sm font-semibold text-emerald-700">✅ Signee</p>
+                ) : majeur ? (
+                  <p className="text-sm text-gray-500">Non requise — élève majeur</p>
                 ) : (
                   <div><p className="text-sm font-semibold text-red-700 mb-1">❌ A signer</p><Link href="/dashboard/attestation" className="text-xs text-brand-500 font-semibold hover:underline">Signer maintenant →</Link></div>
                 )}
               </div>
+
+              {/* Piece d'identite */}
+              {pieceIdentiteActive && (
+                <div className={`p-3 rounded-lg ${piecesOk ? "bg-emerald-50" : "bg-red-50"}`}>
+                  <p className="text-xs font-semibold text-gray-500 mb-1">Piece d&apos;identite</p>
+                  {piecesOk ? (
+                    <p className="text-sm font-semibold text-emerald-700">✅ Deposee</p>
+                  ) : (
+                    <div>
+                      <p className="text-sm font-semibold text-red-700 mb-1">❌ A deposer</p>
+                      <Link href="/dashboard/piece-identite" className="text-xs text-brand-500 font-semibold hover:underline">Deposer maintenant →</Link>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Vol 1 */}
               <div className={`p-3 rounded-lg ${e.vol1_effectue ? "bg-emerald-50" : vol1Res ? "bg-brand-50" : "bg-gray-50"}`}>
@@ -384,10 +421,10 @@ async function DashboardParent({ supabase, profile }: { supabase: any; profile: 
                     <p className="text-xs text-gray-500">{vol1Res.creneau?.pilote?.prenom} {vol1Res.creneau?.pilote?.nom} · {vol1Res.creneau?.aeronef?.type_aeronef}</p>
                     {vol1Res.creneau?.pilote?.telephone && <p className="text-xs text-gray-400 mt-1">Tel: {vol1Res.creneau.pilote.telephone}</p>}
                   </div>
-                ) : e.paiement_effectue && e.attestation_signee ? (
+                ) : e.paiement_effectue && autorisationOk ? (
                   <div><p className="text-sm font-semibold text-amber-600 mb-1">🟡 Peut reserver</p><Link href="/dashboard/reservation" className="text-xs text-brand-500 font-semibold hover:underline">Reserver un creneau →</Link></div>
                 ) : (
-                  <p className="text-sm text-gray-500">⏳ Paiement et attestation requis</p>
+                  <p className="text-sm text-gray-500">⏳ {majeur ? "Paiement requis" : "Paiement et attestation requis"}</p>
                 )}
               </div>
 

@@ -9,9 +9,11 @@ import {
   Download,
   AlertCircle,
   ShieldCheck,
+  Info,
 } from "lucide-react";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { useClub } from "@/contexts/ClubContext";
+import { estMajeur } from "@/lib/majorite";
 
 const DEFAULT_TEMPLATE = `Je soussigne(e) {PARENT_NOM}, parent/responsable legal de {ELEVE_PRENOM} {ELEVE_NOM}, ne(e) le {ELEVE_DATE_NAISSANCE} a {ELEVE_LIEU_NAISSANCE}, autorise mon enfant a effectuer un vol decouverte au sein de {NOM_AEROCLUB} dans le cadre du Brevet d'Initiation Aeronautique (BIA).
 
@@ -446,6 +448,12 @@ export default function AttestationPage() {
       </div>
     );
 
+  // L'autorisation parentale n'existe que pour un mineur. Un élève devenu
+  // majeur garde la sienne si elle a déjà été signée — elle reste la preuve
+  // d'un vol passé — mais on ne la demande plus à personne.
+  const concernes = enfants.filter((e) => !estMajeur(e.date_naissance) || e.attestation_signee);
+  const majeurs = enfants.filter((e) => estMajeur(e.date_naissance) && !e.attestation_signee);
+
   return (
     <div>
       <div className="mb-6">
@@ -457,13 +465,30 @@ export default function AttestationPage() {
         </p>
       </div>
 
+      {majeurs.length > 0 && (
+        <div className="card mb-4 flex items-start gap-3">
+          <Info className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold text-gray-800">
+              Aucune attestation à signer pour{" "}
+              {majeurs.map((e: any) => e.prenom).join(", ")}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {majeurs.length > 1 ? "Ces élèves sont majeurs" : "Cet élève est majeur"} :
+              l&apos;autorisation parentale ne concerne que les mineurs. Rien n&apos;est
+              attendu de vous ici, et le vol de découverte n&apos;en dépend pas.
+            </p>
+          </div>
+        </div>
+      )}
+
       {enfants.length === 0 ? (
         <div className="card text-center py-12">
           <FileSignature className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">Aucun enfant inscrit.</p>
         </div>
       ) : (
-        enfants.map((e) => (
+        concernes.map((e) => (
           <div key={e.id} className="card mb-4">
             <div className="flex items-center justify-between mb-4">
               <div>

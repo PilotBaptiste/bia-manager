@@ -18,6 +18,7 @@ import {
 import ConfirmModal from "@/components/ConfirmModal";
 import { matchDesiderata } from "@/components/DesiderataGrid";
 import { useModule } from "@/contexts/ModulesContext";
+import { attestationOk } from "@/lib/majorite";
 
 export default function ReservationPage() {
   const hasVol3 = useModule("vol3_ulm");
@@ -298,7 +299,8 @@ export default function ReservationPage() {
     const vols: number[] = [];
     if (
       e.paiement_effectue &&
-      e.attestation_signee &&
+      // L'attestation parentale n'est exigée que d'un mineur.
+      attestationOk(e) &&
       !e.vol1_effectue &&
       !enCours(1) &&
       !vol1Blocage(e)
@@ -486,7 +488,7 @@ export default function ReservationPage() {
               ),
             )
               ? "Reservation active en cours."
-              : "Paiement et attestation requis."}
+              : "Paiement requis, et attestation parentale pour un eleve mineur."}
           </p>
         </div>
       ) : (

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useYear } from "@/contexts/YearContext";
 import { useClub } from "@/contexts/ClubContext";
 import { inActiveEtab } from "@/lib/etablissements";
+import { FILTRE_ATTESTATION_MANQUANTE, FILTRE_ATTESTATION_OK } from "@/lib/majorite";
 import { Users, CheckCircle2, Plane, Euro, Calendar, AlertCircle } from "lucide-react";
 import Link from "next/link";
 
@@ -61,10 +62,12 @@ export default function DashboardSAStats() {
         { data: creneauxOuverts },
       ] = await Promise.all([
         q(),
-        q().eq("attestation_signee", true),
+        // Un élève majeur est en règle sans attestation : le compteur dirait
+        // faux de le ranger parmi les retards.
+        q().or(FILTRE_ATTESTATION_OK()),
         q().eq("paiement_effectue", true),
         q().eq("paiement_effectue", false),
-        q().eq("attestation_signee", false),
+        q().eq("attestation_signee", false).or(FILTRE_ATTESTATION_MANQUANTE()),
         q().eq("vol1_effectue", true),
         q().eq("vol2_effectue", true),
         q().eq("vol2_autorise", true),

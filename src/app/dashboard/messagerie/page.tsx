@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/fetchAll";
 import { useYear } from "@/contexts/YearContext";
 import { PARENT_COLUMNS, parentsDe } from "@/lib/parents";
+import { attestationOk } from "@/lib/majorite";
 import { toast } from "sonner";
 import { Mail, Users, School, Filter, X, Send, ChevronRight, ChevronLeft, Check, AlertCircle, Search, ClipboardCopy, Download } from "lucide-react";
 
@@ -83,7 +84,7 @@ export default function MessageriePage() {
       }
 
       let elevesQuery = supabase.from("eleves")
-        .select(`id, prenom, nom, etablissement_id, annee_id, archive, vol1_effectue, vol1_skippe, vol2_effectue, vol2_autorise, vol2_refuse, paiement_effectue, attestation_signee, bia_passe, bia_resultat, ${PARENT_COLUMNS}`)
+        .select(`id, prenom, nom, date_naissance, etablissement_id, annee_id, archive, vol1_effectue, vol1_skippe, vol2_effectue, vol2_autorise, vol2_refuse, paiement_effectue, attestation_signee, bia_passe, bia_resultat, ${PARENT_COLUMNS}`)
         .eq("archive", false)
         .not("parent_email", "is", null)
         .order("nom")
@@ -132,7 +133,7 @@ export default function MessageriePage() {
       if (critereEtab && e.etablissement_id !== critereEtab) return false;
       switch (selectedCritere) {
         case "vol1_manquant":
-          return e.paiement_effectue && e.attestation_signee && !e.vol1_effectue && !e.vol1_skippe;
+          return e.paiement_effectue && attestationOk(e) && !e.vol1_effectue && !e.vol1_skippe;
         case "vol2_manquant":
           return e.vol2_autorise && !e.vol2_refuse && (e.vol1_effectue || e.vol1_skippe) && !e.vol2_effectue;
         case "vol2_autorise_pas_effectue":
@@ -142,7 +143,9 @@ export default function MessageriePage() {
         case "sans_paiement":
           return !e.paiement_effectue;
         case "sans_attestation":
-          return !e.attestation_signee;
+          // Relancer un élève majeur pour une attestation qu'il n'a pas à
+          // fournir, c'est le meilleur moyen de perdre la famille.
+          return !attestationOk(e);
         default:
           return false;
       }
@@ -428,12 +431,12 @@ export default function MessageriePage() {
                   const count = elevesAnnee.filter((e: any) => {
                     if (critereEtab && e.etablissement_id !== critereEtab) return false;
                     switch (c.key) {
-                      case "vol1_manquant": return e.paiement_effectue && e.attestation_signee && !e.vol1_effectue && !e.vol1_skippe;
+                      case "vol1_manquant": return e.paiement_effectue && attestationOk(e) && !e.vol1_effectue && !e.vol1_skippe;
                       case "vol2_manquant": return e.vol2_autorise && (e.vol1_effectue || e.vol1_skippe) && !e.vol2_effectue;
                       case "vol2_autorise_pas_effectue": return e.vol2_autorise && !e.vol2_effectue;
                       case "bia_reussi": return e.bia_resultat === "Admis" || e.bia_resultat === "Mention";
                       case "sans_paiement": return !e.paiement_effectue;
-                      case "sans_attestation": return !e.attestation_signee;
+                      case "sans_attestation": return !attestationOk(e);
                       default: return false;
                     }
                   }).length;

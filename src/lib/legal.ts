@@ -84,7 +84,15 @@ export const DONNEES = [
     titre: "Autorisation parentale",
     details:
       "Nom du signataire saisi par lui-même, ville, date et heure de signature, identifiant unique et document PDF généré.",
-    pourquoi: "Preuve de l'autorisation de vol, exigée avant tout vol de découverte.",
+    pourquoi:
+      "Preuve de l'autorisation de vol, exigée avant tout vol de découverte d'un élève mineur. Un élève majeur n'en fournit pas : il n'y a personne à autoriser.",
+  },
+  {
+    titre: "Pièces d'identité",
+    details:
+      "Copie de la pièce d'identité de l'élève, et de celle du responsable légal signataire quand l'élève est mineur, déposée en PDF par la famille elle-même.",
+    pourquoi:
+      "Vérifier l'identité du candidat au BIA et la qualité du signataire de l'autorisation de vol. Ces documents ne sont lisibles que par l'administration de l'aéroclub et par la famille concernée, et la famille peut les retirer à tout moment depuis son espace.",
   },
   {
     titre: "Vols et réservations",
@@ -125,6 +133,12 @@ export const CONSERVATION = [
     quoi: "Autorisations parentales signées",
     duree: "5 ans",
     pourquoi: "Preuve à conserver en cas de question sur un vol déjà effectué.",
+  },
+  {
+    quoi: "Pièces d'identité",
+    duree: "La session BIA en cours",
+    pourquoi:
+      "Elles ne servent qu'à monter le dossier de l'année. La famille peut retirer la sienne à tout moment depuis son espace, et l'aéroclub les supprime dossier par dossier depuis la fiche de l'élève.",
   },
   {
     quoi: "Paiements et écritures financières",

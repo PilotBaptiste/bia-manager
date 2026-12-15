@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
 import { PARENT_COLUMNS, parentsDe } from "@/lib/parents";
+import { FILTRE_ATTESTATION_OK } from "@/lib/majorite";
 
 /**
  * POST /api/email/notify-slot
@@ -120,7 +121,7 @@ export async function POST(req: Request) {
       .eq("archive", false)
       .eq("abandonne", false)
       .eq("paiement_effectue", true)
-      .eq("attestation_signee", true)
+      .or(FILTRE_ATTESTATION_OK())
       .eq("vol1_effectue", false)
       .eq("vol1_skippe", false)
       .not("parent_email", "is", null)
