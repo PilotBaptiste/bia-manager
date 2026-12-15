@@ -2778,7 +2778,7 @@ export default function ElevesPage() {
         onClose={() => setInviteOuvert(false)}
         anneeLabel={anneeLabel}
         parents={inviteSelection}
-        nbEleves={visibleSelected.length}
+        source={`${visibleSelected.length} élève${visibleSelected.length > 1 ? "s" : ""} sélectionné${visibleSelected.length > 1 ? "s" : ""}`}
       />
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">

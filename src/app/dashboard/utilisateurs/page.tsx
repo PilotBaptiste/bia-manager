@@ -16,8 +16,10 @@ import {
   UserPlus,
   AlertCircle,
   Trash2,
+  KeyRound,
 } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
+import InvitationParentsModal, { regrouperParents, type ParentInvitable } from "@/components/InvitationParentsModal";
 
 const ALL_ROLES = [
   {
@@ -95,13 +97,7 @@ export default function UtilisateursPage() {
   const [coordEtabIds, setCoordEtabIds] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [allEleves, setAllEleves] = useState<any[]>([]);
-  // Bulk invite state
   const [showBulkInvite, setShowBulkInvite] = useState(false);
-  const [bulkSending, setBulkSending] = useState(false);
-  const [bulkProgress, setBulkProgress] = useState(0);
-  const [bulkTotal, setBulkTotal] = useState(0);
-  const [bulkDone, setBulkDone] = useState(false);
-  const [bulkFailures, setBulkFailures] = useState(0);
   const [confirmInvite, setConfirmInvite] = useState<any | null>(null);
   const [confirmInviteLoading, setConfirmInviteLoading] = useState(false);
   const [authStatus, setAuthStatus] = useState<Record<string, { confirmed: boolean }>>({});
@@ -221,26 +217,27 @@ export default function UtilisateursPage() {
     return { elevesByParentEmail: parEmail, parentNameByEmail: nomAffiche, parentDataByEmail: nomBrut };
   }, [elevesAnnee]);
 
-  // Les deux responsables légaux de chaque élève de l'année consultée, sans doublon d'adresse.
-  const parentEmails = useMemo(() => {
+  // Les deux responsables légaux de chaque élève de l'année consultée, sans
+  // doublon d'adresse, avec les enfants rattachés pour que l'équipe se repère.
+  const parentsInvitables = useMemo<ParentInvitable[]>(() => {
     if (!selectedAnneeId) return [];
-    const seen = new Set<string>();
-    const pList: { email: string; nom: string; prenom: string }[] = [];
-    const ajouter = (email: any, nom: any, prenom: any) => {
-      const adresse = String(email ?? "").trim();
-      if (!adresse) return;
-      const key = adresse.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      pList.push({ email: adresse, nom: nom || "", prenom: prenom || "" });
-    };
+    const lignes: ParentInvitable[] = [];
     for (const e of elevesAnnee) {
       if (e.archive) continue;
-      ajouter(e.parent_email, e.parent_nom, e.parent_prenom);
-      ajouter(e.parent2_email, e.parent2_nom, e.parent2_prenom);
+      const enfant = `${e.prenom} ${e.nom}`;
+      for (const [email, nom, prenom] of [
+        [e.parent_email, e.parent_nom, e.parent_prenom],
+        [e.parent2_email, e.parent2_nom, e.parent2_prenom],
+      ]) {
+        const adresse = String(email ?? "").trim();
+        if (adresse) lignes.push({ email: adresse, nom: nom || "", prenom: prenom || "", enfants: [enfant] });
+      }
     }
-    return pList;
+    return regrouperParents(lignes);
   }, [elevesAnnee, selectedAnneeId]);
+
+  /** Élèves de l'année encore au dossier, pour situer la liste des parents. */
+  const nbElevesAnnee = useMemo(() => elevesAnnee.filter((e: any) => !e.archive).length, [elevesAnnee]);
 
   const filtered = users.filter((u) => {
     if (
@@ -395,36 +392,6 @@ export default function UtilisateursPage() {
     else toast.success(`Email envoyé à ${user.email}`);
   }
 
-  async function handleBulkInvite() {
-    if (parentEmails.length === 0) return;
-    setBulkSending(true);
-    setBulkProgress(0);
-    setBulkTotal(parentEmails.length);
-    setBulkDone(false);
-    setBulkFailures(0);
-    let failures = 0;
-    for (let i = 0; i < parentEmails.length; i++) {
-      const p = parentEmails[i];
-      try {
-        const res = await fetch("/api/invite", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: p.email, nom: p.nom, prenom: p.prenom }),
-        });
-        if (!res.ok) failures++;
-      } catch {
-        failures++;
-      }
-      setBulkProgress(i + 1);
-      // Small delay to avoid Resend rate limits
-      await new Promise((r) => setTimeout(r, 300));
-    }
-    setBulkSending(false);
-    setBulkFailures(failures);
-    setBulkDone(true);
-    if (failures > 0) toast.error(`${failures} invitation(s) n'ont pas pu être envoyées`);
-  }
-
   const roleColor = (r: string) =>
     ALL_ROLES.find((ar) => ar.value === r)?.color ||
     "text-gray-500 bg-gray-100";
@@ -464,10 +431,10 @@ export default function UtilisateursPage() {
           <div className="flex gap-2">
             {isSA && (
               <button
-                onClick={() => { setShowBulkInvite(true); setBulkDone(false); setBulkProgress(0); }}
+                onClick={() => setShowBulkInvite(true)}
                 className="btn-secondary btn-sm"
               >
-                <Mail className="w-3.5 h-3.5" /> Inviter les parents
+                <KeyRound className="w-3.5 h-3.5" /> Activer les comptes
               </button>
             )}
             <button
@@ -523,79 +490,15 @@ export default function UtilisateursPage() {
         )}
       </div>
 
-      {/* Bulk Invite Modal */}
-      {showBulkInvite && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => !bulkSending && setShowBulkInvite(false)} />
-          <div className="relative bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-base font-bold text-gray-900">Inviter les parents{anneeLabel ? ` — ${anneeLabel}` : ""}</h3>
-              {!bulkSending && (
-                <button onClick={() => setShowBulkInvite(false)} className="p-1.5 rounded-lg hover:bg-gray-100">
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-            {!bulkSending && !bulkDone && (
-              <>
-                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 mb-5">
-                  <p className="text-sm font-semibold text-amber-800 mb-1">Confirmation requise</p>
-                  <p className="text-sm text-amber-700">
-                    Vous allez envoyer un email d&apos;invitation (ou de réinitialisation de mot de passe) à{" "}
-                    <strong>{parentEmails.length} adresse{parentEmails.length > 1 ? "s" : ""}</strong> parent
-                    {anneeLabel ? <> des élèves de l&apos;année <strong>{anneeLabel}</strong></> : null}.
-                  </p>
-                  <p className="text-xs text-amber-600 mt-2">
-                    Les parents qui ont déjà un compte recevront un lien de réinitialisation de mot de passe.
-                    Les nouveaux recevront une invitation pour créer leur compte.
-                  </p>
-                </div>
-                <div className="max-h-40 overflow-auto rounded-lg border border-gray-200 mb-5 text-xs">
-                  {parentEmails.map((p, i) => (
-                    <div key={i} className="flex justify-between px-3 py-1.5 border-b border-gray-100 last:border-0">
-                      <span className="text-gray-700">{p.prenom} {p.nom}</span>
-                      <span className="text-gray-400">{p.email}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex gap-2 justify-end">
-                  <button onClick={() => setShowBulkInvite(false)} className="btn-secondary btn-sm">Annuler</button>
-                  <button onClick={handleBulkInvite} className="btn-primary btn-sm">
-                    <Mail className="w-3.5 h-3.5" /> Envoyer {parentEmails.length} email{parentEmails.length > 1 ? "s" : ""}
-                  </button>
-                </div>
-              </>
-            )}
-            {bulkSending && (
-              <div className="text-center py-6">
-                <Loader2 className="w-8 h-8 animate-spin text-brand-400 mx-auto mb-4" />
-                <p className="text-sm font-semibold text-gray-900 mb-2">Envoi en cours…</p>
-                <p className="text-sm text-gray-500 mb-4">{bulkProgress} / {bulkTotal} emails envoyés</p>
-                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-brand-500 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${bulkTotal > 0 ? (bulkProgress / bulkTotal) * 100 : 0}%` }}
-                  />
-                </div>
-              </div>
-            )}
-            {bulkDone && (
-              <div className="text-center py-6">
-                <div className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 ${bulkFailures > 0 ? "bg-amber-100" : "bg-emerald-100"}`}>
-                  {bulkFailures > 0 ? <AlertCircle className="w-7 h-7 text-amber-600" /> : <Check className="w-7 h-7 text-emerald-600" />}
-                </div>
-                <p className="text-sm font-semibold text-gray-900 mb-2">{bulkTotal - bulkFailures} / {bulkTotal} emails envoyés</p>
-                <p className="text-sm text-gray-500 mb-5">
-                  {bulkFailures > 0
-                    ? `${bulkFailures} invitation${bulkFailures > 1 ? "s" : ""} n'${bulkFailures > 1 ? "ont" : "a"} pas pu être envoyée${bulkFailures > 1 ? "s" : ""}.`
-                    : "Tous les parents ont reçu leur invitation."}
-                </p>
-                <button onClick={() => setShowBulkInvite(false)} className="btn-primary btn-sm">Fermer</button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Activation des comptes famille — même modale que la page Élèves :
+          une seule façon d'envoyer ces emails, un seul garde-fou. */}
+      <InvitationParentsModal
+        ouvert={showBulkInvite}
+        onClose={() => setShowBulkInvite(false)}
+        anneeLabel={anneeLabel}
+        parents={parentsInvitables}
+        source={`toutes les familles de l'année${nbElevesAnnee ? ` · ${nbElevesAnnee} élève${nbElevesAnnee > 1 ? "s" : ""}` : ""}`}
+      />
 
       {/* Create Modal */}
       {creating && (
