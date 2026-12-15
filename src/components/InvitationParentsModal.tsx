@@ -49,14 +49,16 @@ export default function InvitationParentsModal({
   onClose,
   anneeLabel,
   parents,
-  nbEleves,
+  source,
 }: {
   ouvert: boolean;
   onClose: () => void;
   anneeLabel: string;
-  /** Parents des élèves cochés dans la liste, dédoublonnés. */
+  /** Parents concernés, dédoublonnés par adresse. */
   parents: ParentInvitable[];
-  nbEleves: number;
+  /** D'où vient cette liste, dit à l'utilisateur : « 12 élèves sélectionnés »,
+   *  « toutes les familles de l'année ». */
+  source: string;
 }) {
   const supabase = createClient();
   const [message, setMessage] = useState("");
@@ -180,8 +182,7 @@ export default function InvitationParentsModal({
 
         <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 mb-4">
           <p className="text-sm text-gray-800">
-            <strong>{parents.length}</strong> parent{parents.length > 1 ? "s" : ""} pour {nbEleves} élève
-            {nbEleves > 1 ? "s" : ""} sélectionné{nbEleves > 1 ? "s" : ""}
+            <strong>{parents.length}</strong> parent{parents.length > 1 ? "s" : ""} — {source}
           </p>
           <p className="text-[11px] text-gray-500 mt-0.5">
             {chargement
@@ -222,7 +223,7 @@ export default function InvitationParentsModal({
               <span className="block text-[11px] text-gray-500 mt-0.5 leading-snug">
                 {nbActifs > 0
                   ? `${nbActifs} famille${nbActifs > 1 ? "s" : ""} a déjà son accès et sera ignorée. Décochez pour leur renvoyer quand même un lien.`
-                  : "Aucune famille active parmi celles sélectionnées : tout le monde recevra l'email."}
+                  : "Aucune famille déjà active dans cette liste : tout le monde recevra l'email."}
               </span>
             </span>
           </label>
@@ -287,8 +288,8 @@ export default function InvitationParentsModal({
               <Check className="w-4 h-4 text-emerald-500 shrink-0" />
               <p className="text-sm text-gray-600">
                 {parents.length === 0
-                  ? "Aucun élève sélectionné n'a d'adresse parent."
-                  : "Toutes les familles sélectionnées ont déjà activé leur compte."}
+                  ? "Aucune adresse parent dans cette liste."
+                  : "Toutes ces familles ont déjà activé leur compte."}
               </p>
             </div>
           )
