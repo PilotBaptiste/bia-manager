@@ -29,6 +29,10 @@ export interface Etablissement {
   created_at: string;
   code_inscription: string | null;
   nb_eleves_attendus: number | null;
+  /** Un tiers règle l'inscription de tous les élèves de l'établissement. */
+  prise_en_charge?: boolean;
+  prise_en_charge_financeur?: string | null;
+  prise_en_charge_montant?: number | null;
 }
 
 export interface Annee {

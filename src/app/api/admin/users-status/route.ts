@@ -6,8 +6,12 @@ const PAGE_SIZE = 1000;
 
 /**
  * GET /api/admin/users-status
- * Returns a map of { [userId]: { confirmed: boolean } } using the service role.
- * "confirmed" = the user has set their password and activated their account.
+ * Renvoie { [userId]: { confirmed, dejaConnecte, derniereConnexion } }.
+ *
+ * Attention à « confirmed » : les comptes sont créés avec email_confirm, donc
+ * confirmed_at est posé d'emblée et vaut true pour tout le monde. Il ne dit
+ * pas si la famille a ouvert son espace. Le seul signal fiable est une
+ * connexion réellement advenue, last_sign_in_at.
  */
 export async function GET() {
   const auth = await requireRole(["superadmin"]);
@@ -32,7 +36,7 @@ export async function GET() {
     if (!data || data.length < PAGE_SIZE) break;
   }
 
-  const statusMap: Record<string, { confirmed: boolean }> = {};
+  const statusMap: Record<string, { confirmed: boolean; dejaConnecte: boolean; derniereConnexion: string | null }> = {};
   for (let page = 1; ; page++) {
     const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: PAGE_SIZE });
     if (error) return NextResponse.json(statusMap);
@@ -41,6 +45,8 @@ export async function GET() {
       if (!clubIds.has(u.id)) continue;
       statusMap[u.id] = {
         confirmed: !!(u.confirmed_at || u.email_confirmed_at),
+        dejaConnecte: !!u.last_sign_in_at,
+        derniereConnexion: u.last_sign_in_at ?? null,
       };
     }
     if (users.length < PAGE_SIZE) break;
