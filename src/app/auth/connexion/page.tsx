@@ -82,7 +82,7 @@ function ConnexionInner() {
           </p>
         </div>
       </div>
-      <div className="flex w-full lg:w-1/2 items-center justify-center p-6 sm:p-12">
+      <div className="flex w-full lg:w-1/2 flex-col items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md">
           <div className="flex items-center gap-3 mb-8 lg:hidden">
             <div className="w-10 h-10 rounded-lg bg-brand-500 flex items-center justify-center">

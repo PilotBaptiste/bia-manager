@@ -1,8 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Plane, Loader2, Plus, Trash2, Eye, EyeOff, CheckCircle2, AlertCircle, User } from "lucide-react";
+import { Plane, Loader2, Plus, Trash2, Eye, EyeOff, CheckCircle2, AlertCircle, User, GraduationCap } from "lucide-react";
 import { useClub } from "@/contexts/ClubContext";
+import { estMajeur } from "@/lib/majorite";
 
 const emptyEnfant = { nom: "", prenom: "", date_naissance: "", lieu_naissance: "", classe: "" };
 
@@ -14,6 +15,11 @@ export default function InscriptionCodePage() {
   const [etabInfo, setEtabInfo] = useState<{ nom: string; ville: string; isFull: boolean; inscritCount: number; limit: number } | null>(null);
   const [loadingEtab, setLoadingEtab] = useState(true);
   const [etabError, setEtabError] = useState<string | null>(null);
+
+  // Un élève majeur s'inscrit pour lui-même : le compte est le sien, et il n'y
+  // a pas de responsable légal à déclarer. Le dossier reste bâti de la même
+  // façon, le titulaire du compte tenant simplement les deux rôles.
+  const [pourMoi, setPourMoi] = useState(false);
 
   // Parent form
   const [accepteEmails, setAccepteEmails] = useState(true);
@@ -99,6 +105,19 @@ export default function InscriptionCodePage() {
       setFormError("Les mots de passe ne correspondent pas.");
       return;
     }
+    if (pourMoi) {
+      const moi = enfants[0];
+      if (!moi.date_naissance) {
+        setFormError("Votre date de naissance est obligatoire.");
+        return;
+      }
+      if (!estMajeur(moi.date_naissance)) {
+        setFormError(
+          "Cette date de naissance indique que vous êtes mineur. Revenez en haut du formulaire et choisissez « Je suis un parent » : un responsable légal doit créer le compte.",
+        );
+        return;
+      }
+    }
     const email2 = parent2.email.trim().toLowerCase();
     if (showParent2 && email2) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email2)) {
@@ -111,6 +130,8 @@ export default function InscriptionCodePage() {
       }
     }
     for (const [i, e] of enfants.entries()) {
+      // L'élève majeur ne saisit pas son nom une seconde fois : il vient du compte.
+      if (pourMoi) break;
       if (!e.nom.trim() || !e.prenom.trim()) {
         setFormError(`Prénom et nom obligatoires pour l'enfant ${i + 1}.`);
         return;
@@ -134,13 +155,15 @@ export default function InscriptionCodePage() {
           prenom: parent.prenom.trim(),
           telephone: parent.telephone.trim(),
         },
-        parent2: showParent2 && email2
+        majeur: pourMoi,
+        parent2: !pourMoi && showParent2 && email2
           ? { email: email2, nom: parent2.nom.trim(), prenom: parent2.prenom.trim(), telephone: parent2.telephone.trim() }
           : null,
         accepteEmails,
-        enfants: enfants.map((e) => ({
-          nom: e.nom.trim(),
-          prenom: e.prenom.trim(),
+        enfants: (pourMoi ? enfants.slice(0, 1) : enfants).map((e) => ({
+          // Le majeur est son propre dossier : son identité est celle du compte.
+          nom: pourMoi ? parent.nom.trim() : e.nom.trim(),
+          prenom: pourMoi ? parent.prenom.trim() : e.prenom.trim(),
           date_naissance: e.date_naissance,
           lieu_naissance: e.lieu_naissance.trim(),
           classe: e.classe,
@@ -212,7 +235,9 @@ export default function InscriptionCodePage() {
             Bienvenue {parent.prenom} ! Votre compte a été créé et un email de confirmation vous a été envoyé à <strong>{parent.email}</strong>.
           </p>
           <p className="text-gray-400 text-sm mb-6">
-            Vous pouvez maintenant vous connecter pour signer l'attestation et réserver les vols.
+            {pourMoi
+              ? "Vous pouvez maintenant vous connecter pour suivre votre dossier et réserver vos vols."
+              : "Vous pouvez maintenant vous connecter pour signer l'attestation et réserver les vols."}
           </p>
           <a
             href="/auth/connexion"
@@ -252,6 +277,51 @@ export default function InscriptionCodePage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* ── Qui s'inscrit ── */}
+          <div className="bg-white rounded-2xl p-6">
+            <h2 className="font-bold text-gray-900 mb-1">Qui remplit ce formulaire ?</h2>
+            <p className="text-xs text-gray-500 mb-4">
+              Le compte créé ici servira à suivre le dossier, signer les documents et réserver les vols.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                { val: false, icon: <User className="w-4 h-4" />, titre: "Je suis un parent", sous: "J'inscris mon enfant" },
+                { val: true, icon: <GraduationCap className="w-4 h-4" />, titre: "Je suis l'élève", sous: "Je suis majeur, je m'inscris moi-même" },
+              ].map((o) => (
+                <button
+                  key={String(o.val)}
+                  type="button"
+                  onClick={() => {
+                    setPourMoi(o.val);
+                    setFormError(null);
+                    if (o.val) {
+                      // Un majeur n'a ni fratrie à déclarer ici, ni responsable légal.
+                      setEnfants((prev) => prev.slice(0, 1));
+                      setShowParent2(false);
+                      setParent2({ nom: "", prenom: "", email: "", telephone: "" });
+                    }
+                  }}
+                  className={`text-left rounded-xl border-2 p-3 transition-colors ${
+                    pourMoi === o.val
+                      ? "border-blue-600 bg-blue-50"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <span className={`flex items-center gap-2 font-semibold text-sm ${pourMoi === o.val ? "text-blue-900" : "text-gray-700"}`}>
+                    {o.icon} {o.titre}
+                  </span>
+                  <span className="block text-[11px] text-gray-500 mt-0.5">{o.sous}</span>
+                </button>
+              ))}
+            </div>
+            {pourMoi && (
+              <p className="mt-3 text-[11px] text-blue-800 bg-blue-50 rounded-lg px-3 py-2 leading-snug">
+                Majeur, vous signez pour vous-même : aucune autorisation parentale ne vous sera demandée, et
+                vous n&apos;avez pas de coordonnées de parents à renseigner.
+              </p>
+            )}
+          </div>
+
           {/* ── Parent section ── */}
           <div className="bg-white rounded-2xl p-6">
             <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
@@ -302,7 +372,7 @@ export default function InscriptionCodePage() {
             </div>
 
             {/* Second responsable légal — familles séparées */}
-            <div className="mt-4">
+            <div className={`mt-4 ${pourMoi ? "hidden" : ""}`}>
               {!showParent2 ? (
                 <button
                   type="button"
@@ -375,32 +445,34 @@ export default function InscriptionCodePage() {
           </div>
 
           {/* ── Children section ── */}
-          {enfants.map((enfant, idx) => (
+          {(pourMoi ? enfants.slice(0, 1) : enfants).map((enfant, idx) => (
             <div key={idx} className="bg-white rounded-2xl p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-bold text-gray-900 flex items-center gap-2">
                   <Plane className="w-4 h-4 text-blue-600" />
-                  {enfants.length > 1 ? `Enfant ${idx + 1}` : "Votre enfant"}
+                  {pourMoi ? "Votre scolarité" : enfants.length > 1 ? `Enfant ${idx + 1}` : "Votre enfant"}
                 </h2>
-                {enfants.length > 1 && (
+                {!pourMoi && enfants.length > 1 && (
                   <button type="button" onClick={() => removeEnfant(idx)}
                     className="text-red-400 hover:text-red-600 transition-colors">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-3 mb-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">Prénom *</label>
-                  <input type="text" value={enfant.prenom} onChange={(e) => updateEnfant(idx, "prenom", e.target.value)}
-                    placeholder="Lucas" className="input-field" required />
+              {!pourMoi && (
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Prénom *</label>
+                    <input type="text" value={enfant.prenom} onChange={(e) => updateEnfant(idx, "prenom", e.target.value)}
+                      placeholder="Lucas" className="input-field" required />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Nom *</label>
+                    <input type="text" value={enfant.nom} onChange={(e) => updateEnfant(idx, "nom", e.target.value)}
+                      placeholder="Dupont" className="input-field" required />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">Nom *</label>
-                  <input type="text" value={enfant.nom} onChange={(e) => updateEnfant(idx, "nom", e.target.value)}
-                    placeholder="Dupont" className="input-field" required />
-                </div>
-              </div>
+              )}
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className="block text-xs font-semibold text-gray-500 mb-1">Date de naissance *</label>
@@ -425,7 +497,7 @@ export default function InscriptionCodePage() {
           ))}
 
           {/* Add child */}
-          {enfants.length < 5 && (
+          {!pourMoi && enfants.length < 5 && (
             <button type="button" onClick={addEnfant}
               className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border-2 border-dashed border-white/30 text-white/70 hover:border-white/50 hover:text-white transition-colors text-sm font-semibold">
               <Plus className="w-4 h-4" /> Ajouter un autre enfant
@@ -452,7 +524,7 @@ export default function InscriptionCodePage() {
 
           {/* Information au moment de la collecte : c'est là que le RGPD l'exige. */}
           <p className="text-center text-white/40 text-xs pb-6">
-            Les données saisies servent à organiser le BIA de votre enfant et ne sont transmises à personne
+            Les données saisies servent à organiser le BIA {pourMoi ? "auquel vous participez" : "de votre enfant"} et ne sont transmises à personne
             d&apos;autre. Voir la{" "}
             <a href="/confidentialite" className="text-white/70 hover:text-white underline">politique de confidentialité</a>{" "}
             et les{" "}

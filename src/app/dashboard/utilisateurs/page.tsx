@@ -100,7 +100,9 @@ export default function UtilisateursPage() {
   const [showBulkInvite, setShowBulkInvite] = useState(false);
   const [confirmInvite, setConfirmInvite] = useState<any | null>(null);
   const [confirmInviteLoading, setConfirmInviteLoading] = useState(false);
-  const [authStatus, setAuthStatus] = useState<Record<string, { confirmed: boolean }>>({});
+  const [authStatus, setAuthStatus] = useState<
+    Record<string, { confirmed: boolean; dejaConnecte?: boolean; derniereConnexion?: string | null }>
+  >({});
 
   async function load() {
     const { data: { user } } = await supabase.auth.getUser();
@@ -882,13 +884,47 @@ export default function UtilisateursPage() {
                   <td className="px-3 py-2.5 text-gray-500 text-xs">{u.etablissement?.nom || "—"}</td>
                   <td className="px-3 py-2.5">
                     {(() => {
-                      const confirmed = authStatus[u.id]?.confirmed;
-                      // If we have auth data: pending = not confirmed, active = confirmed+actif, disabled = confirmed+!actif
-                      if (authStatus[u.id] !== undefined) {
-                        if (!confirmed) return <span className="dot-pending" title="Invitation envoyée — mot de passe non défini" />;
-                        return <span className={u.actif ? "dot-success" : "dot-danger"} />;
-                      }
-                      return <span className={u.actif ? "dot-success" : "dot-danger"} />;
+                      // Un compte désactivé par le club prime sur le reste.
+                      if (!u.actif)
+                        return (
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="dot-danger" />
+                            <span className="text-[11px] text-red-600 font-medium">Désactivé</span>
+                          </span>
+                        );
+                      const st = authStatus[u.id];
+                      if (st === undefined)
+                        return (
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title="Statut de connexion indisponible">
+                            <span className="dot-success" />
+                            <span className="text-[11px] text-gray-400">Actif</span>
+                          </span>
+                        );
+                      // Le compte existe toujours : ce qui compte est de savoir
+                      // si la famille s'en est déjà servie.
+                      if (!st.dejaConnecte)
+                        return (
+                          <span
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                            title="Le compte existe mais personne ne s'y est jamais connecté : envoyez le lien d'activation."
+                          >
+                            <span className="dot-pending" />
+                            <span className="text-[11px] text-amber-600 font-medium">Jamais connecté</span>
+                          </span>
+                        );
+                      return (
+                        <span
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                          title={
+                            st.derniereConnexion
+                              ? `Dernière connexion le ${new Date(st.derniereConnexion).toLocaleDateString("fr-FR")}`
+                              : undefined
+                          }
+                        >
+                          <span className="dot-success" />
+                          <span className="text-[11px] text-emerald-600 font-medium">Connecté</span>
+                        </span>
+                      );
                     })()}
                   </td>
                   <td className="px-3 py-2.5">

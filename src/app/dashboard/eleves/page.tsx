@@ -75,6 +75,29 @@ function InfoRow({
   );
 }
 
+/**
+ * Où en est l'accès d'une famille à son espace. Un compte peut exister sans
+ * avoir jamais servi — l'import FFA en crée — et c'est la distinction qui
+ * manquait à l'écran : « pas de compte » et « jamais connecté » demandent tous
+ * deux un envoi, « connecté » n'en demande aucun.
+ */
+function LigneAcces({ statut }: { statut?: { aCompte: boolean; dejaConnecte: boolean } | null }) {
+  const [libelle, couleur] =
+    statut === undefined || statut === null
+      ? ["Inconnu", "text-gray-400 bg-gray-50"]
+      : !statut.aCompte
+        ? ["Pas de compte", "text-gray-600 bg-gray-100"]
+        : !statut.dejaConnecte
+          ? ["Jamais connecté", "text-amber-700 bg-amber-50"]
+          : ["Connecté", "text-emerald-700 bg-emerald-50"];
+  return (
+    <div className="flex justify-between py-1.5 text-sm items-center">
+      <span className="text-gray-500">Espace famille</span>
+      <span className={`text-[11px] font-semibold rounded px-1.5 py-0.5 ${couleur}`}>{libelle}</span>
+    </div>
+  );
+}
+
 /** Finds the first active (non-cancelled) reservation for a given vol type. */
 function getActiveResa(reservations: any[] | null | undefined, typeVol: number) {
   if (!reservations) return null;
@@ -223,6 +246,7 @@ export default function ElevesPage() {
   // jamais avec la liste — on ne promène pas ces lignes sur 50 élèves.
   const [pieces, setPieces] = useState<any[] | null>(null);
   const [cniEnCours, setCniEnCours] = useState(false);
+  const [accesParents, setAccesParents] = useState<Record<string, { aCompte: boolean; dejaConnecte: boolean }> | null>(null);
   const requestIdRef = useRef(0);
 
   const filterKey = JSON.stringify([selectedAnneeId, debouncedQ, fEtab, fPaiement, fAttest, fVol1, fBia, fPrime, anneeExamen]);
@@ -380,6 +404,37 @@ export default function ElevesPage() {
     if (selected) loadEmailLogs(selected);
     else setEmailLogs([]);
   }, [selected?.id]);
+
+  // « Le compte est-il activé ? » n'avait pas de réponse à l'écran : un compte
+  // créé par l'import existe sans que personne ne s'y soit jamais connecté.
+  // Seule une connexion réellement advenue le dit, et elle vit dans auth.users,
+  // que le navigateur ne lit pas : la fonction statut_acces_parents la rapporte.
+  async function chargerAccesParents(eleve: any) {
+    const emails = [eleve?.parent_email, eleve?.parent2_email]
+      .map((e: any) => String(e ?? "").trim().toLowerCase())
+      .filter(Boolean);
+    if (!emails.length) {
+      setAccesParents({});
+      return;
+    }
+    const { data, error } = await supabase.rpc("statut_acces_parents", { p_emails: emails });
+    if (error) {
+      setAccesParents(null);
+      return;
+    }
+    const map: Record<string, { aCompte: boolean; dejaConnecte: boolean }> = {};
+    for (const row of (data as any[]) || []) {
+      map[String(row.email).toLowerCase()] = { aCompte: !!row.a_compte, dejaConnecte: !!row.deja_connecte };
+    }
+    setAccesParents(map);
+  }
+
+  const peutVoirAcces = ["superadmin", "coordinateur", "gerant"].some((r) => profile?.roles?.includes(r));
+
+  useEffect(() => {
+    if (peutVoirAcces && selected?.id) chargerAccesParents(selected);
+    else setAccesParents(null);
+  }, [selected?.id, peutVoirAcces]);
 
   async function chargerPieces(eleveId: string) {
     setPieces(null);
@@ -2024,6 +2079,9 @@ export default function ElevesPage() {
                     <p className="text-[11px] text-gray-400 -mt-1 mb-1 px-1">Mis à jour via le profil parent</p>
                   )}
                   <InfoRow label="Email" value={s.parent_email} />
+                  {peutVoirAcces && (
+                    <LigneAcces statut={accesParents?.[(s.parent_email || "").toLowerCase()] ?? (accesParents ? { aCompte: false, dejaConnecte: false } : null)} />
+                  )}
                   <div className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
                     <span className="text-xs text-gray-500">Téléphone</span>
                     <div className="flex items-center gap-2">
@@ -2048,7 +2106,12 @@ export default function ElevesPage() {
                   onClick={() => {
                     setConfirmAction({
                       title: "Activer le compte",
-                      message: `Envoyer à ${s.parent_email} le lien qui lui fait définir son mot de passe ?`,
+                      // Dire ce que fait vraiment l'envoi : pour une famille
+                      // déjà connectée, ce n'est pas une activation mais une
+                      // réinitialisation de mot de passe.
+                      message: accesParents?.[(s.parent_email || "").toLowerCase()]?.dejaConnecte
+                        ? `${s.parent_email} s'est déjà connecté à son espace. Le lien envoyé réinitialisera son mot de passe. Continuer ?`
+                        : `Envoyer à ${s.parent_email} le lien qui lui fait définir son mot de passe ?`,
                       variant: "primary",
                       onConfirm: async () => {
                         const tid = toast.loading("Envoi de l'email d'activation…");
@@ -2074,6 +2137,9 @@ export default function ElevesPage() {
               <Section title="Second responsable legal">
                 <InfoRow label="Nom" value={`${s.parent2_prenom ?? ""} ${s.parent2_nom ?? ""}`.trim() || "—"} />
                 <InfoRow label="Email" value={s.parent2_email} />
+                {peutVoirAcces && (
+                  <LigneAcces statut={accesParents?.[(s.parent2_email || "").toLowerCase()] ?? (accesParents ? { aCompte: false, dejaConnecte: false } : null)} />
+                )}
                 <div className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
                   <span className="text-xs text-gray-500">Téléphone</span>
                   <div className="flex items-center gap-2">

@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getClubInfo, DEFAULT_CLUB_NOM } from "@/lib/club";
 import { clubUrl } from "@/lib/tenant";
+import { estMajeur } from "@/lib/majorite";
 
 const MAX_ENFANTS = 6;
 const escHtml = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -70,7 +71,23 @@ export async function GET(req: Request) {
 
 // POST — create user + profile + eleves
 export async function POST(req: Request) {
-  const { code, parent, parent2, enfants, accepteEmails = true } = await req.json();
+  const { code, parent, parent2: parent2Brut, enfants: enfantsBruts, accepteEmails = true, majeur = false } = await req.json();
+
+  // Un élève majeur s'inscrit pour lui-même : un seul dossier, le sien, et
+  // aucun responsable légal. La règle est rejouée ici car le navigateur n'est
+  // pas une barrière.
+  const pourMoi = majeur === true;
+  const enfants = pourMoi && Array.isArray(enfantsBruts) ? enfantsBruts.slice(0, 1) : enfantsBruts;
+  const parent2 = pourMoi ? null : parent2Brut;
+  if (pourMoi) {
+    const naissance = enfants?.[0]?.date_naissance;
+    if (!naissance || !estMajeur(naissance)) {
+      return NextResponse.json(
+        { error: "Cette date de naissance n'est pas celle d'une personne majeure. Un responsable légal doit créer le compte." },
+        { status: 400 },
+      );
+    }
+  }
 
   if (!code || !parent?.email || !parent?.password || !parent?.nom || !parent?.prenom) {
     return NextResponse.json({ error: "Données parent incomplètes" }, { status: 400 });
@@ -184,6 +201,8 @@ export async function POST(req: Request) {
     ? await supabase.from("profiles").select("id").ilike("email", parent2Email).eq("organisation_id", orgId).maybeSingle()
     : { data: null };
 
+  // Le majeur est son propre responsable : son compte figure dans les champs
+  // parent, qui sont ceux que l'application interroge pour joindre le dossier.
   const elevesPayload = enfants.map((e: any) => ({
     organisation_id: orgId,
     nom: e.nom.trim(),
@@ -240,12 +259,14 @@ export async function POST(req: Request) {
             Bonjour ${escHtml(parent.prenom)} ${escHtml(parent.nom)},<br>
             votre inscription au BIA ${annee?.label ?? ""} pour <strong>${escHtml(etab.nom)}</strong> a bien été enregistrée.
           </p>
-          <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:16px;margin-bottom:20px">
+          ${pourMoi ? "" : `<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:16px;margin-bottom:20px">
             <p style="margin:0 0 8px;font-size:13px;color:#0369a1;font-weight:600">Enfant(s) inscrit(s)</p>
             <ul style="margin:0;padding-left:18px;color:#1e40af">${enfantsHtml}</ul>
-          </div>
+          </div>`}
           <p style="color:#555;margin:0 0 16px">
-            Connectez-vous à votre espace parent pour suivre l'avancement du BIA, signer l'attestation parentale et réserver les vols.
+            ${pourMoi
+              ? "Connectez-vous à votre espace pour suivre l'avancement du BIA et réserver vos vols. Majeur, vous n'avez pas d'autorisation parentale à fournir."
+              : "Connectez-vous à votre espace parent pour suivre l'avancement du BIA, signer l'attestation parentale et réserver les vols."}
           </p>
           <a href="${loginUrl}" style="display:inline-block;background:#1b3a5c;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">
             Accéder à mon espace →
