@@ -13,6 +13,12 @@ export type ClubInfo = {
   telephoneSupport: string;
   emailSupport: string;
   messageSupport: string;
+  // Identité légale, portée sur les reçus de paiement : le vendeur de la
+  // prestation est le club, c'est donc la sienne qui doit y figurer.
+  raisonSociale: string;
+  adresse: string;
+  siret: string;
+  tvaMention: string;
 };
 
 export const DEFAULT_CLUB_NOM = "BIA Manager";
@@ -27,6 +33,10 @@ const KEYS = {
   telephoneSupport: "telephone_support",
   emailSupport: "email_support",
   messageSupport: "message_support",
+  raisonSociale: "club_raison_sociale",
+  adresse: "club_adresse",
+  siret: "club_siret",
+  tvaMention: "club_tva_mention",
 } as const satisfies Record<keyof ClubInfo, string>;
 
 // `orgId` omitted = club of the current request (subdomain, then signed-in user).
@@ -58,5 +68,9 @@ export const getClubInfo = cache(async (orgId?: string | null): Promise<ClubInfo
     telephoneSupport: p[KEYS.telephoneSupport] || "",
     emailSupport: p[KEYS.emailSupport] || "",
     messageSupport: p[KEYS.messageSupport] || "",
+    raisonSociale: p[KEYS.raisonSociale] || "",
+    adresse: p[KEYS.adresse] || "",
+    siret: p[KEYS.siret] || "",
+    tvaMention: p[KEYS.tvaMention] || "",
   };
 });

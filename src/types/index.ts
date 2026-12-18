@@ -33,6 +33,8 @@ export interface Etablissement {
   prise_en_charge?: boolean;
   prise_en_charge_financeur?: string | null;
   prise_en_charge_montant?: number | null;
+  /** Tarif propre à cet établissement. Null = le prix du club s'applique. */
+  prix_inscription?: number | null;
 }
 
 export interface Annee {

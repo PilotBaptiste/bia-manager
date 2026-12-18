@@ -11,6 +11,7 @@ import type { Etablissement } from "@/types";
 const emptyForm = {
   nom: "", ville: "", adresse: "", code_postal: "", telephone: "", email: "",
   contact_prenom: "", contact_nom: "", actif: true,
+  prix_inscription: "",
   prise_en_charge: false, prise_en_charge_financeur: "", prise_en_charge_montant: "",
 };
 
@@ -91,6 +92,7 @@ export default function EtablissementsPage() {
       contact_prenom: e.contact_prenom || "",
       contact_nom: e.contact_nom || "",
       actif: e.actif,
+      prix_inscription: e.prix_inscription != null ? String(e.prix_inscription) : "",
       prise_en_charge: !!e.prise_en_charge,
       prise_en_charge_financeur: e.prise_en_charge_financeur || "",
       prise_en_charge_montant: e.prise_en_charge_montant != null ? String(e.prise_en_charge_montant) : "",
@@ -100,6 +102,11 @@ export default function EtablissementsPage() {
 
   async function handleSave() {
     if (!form.nom.trim()) { toast.error("Le nom est obligatoire"); return; }
+    const prixSaisi = parseFloat(form.prix_inscription.replace(",", "."));
+    if (form.prix_inscription.trim() && (!Number.isFinite(prixSaisi) || prixSaisi < 0)) {
+      toast.error("Le prix de l'établissement doit être un montant positif");
+      return;
+    }
     const montantSaisi = parseFloat(form.prise_en_charge_montant.replace(",", "."));
     if (form.prise_en_charge && form.prise_en_charge_montant.trim() && !Number.isFinite(montantSaisi)) {
       toast.error("Montant de la prise en charge invalide");
@@ -107,6 +114,7 @@ export default function EtablissementsPage() {
     }
     const payload = {
       ...form,
+      prix_inscription: form.prix_inscription.trim() && Number.isFinite(prixSaisi) ? prixSaisi : null,
       prise_en_charge_financeur: form.prise_en_charge_financeur.trim() || null,
       prise_en_charge_montant: form.prise_en_charge && Number.isFinite(montantSaisi) ? montantSaisi : null,
     };
@@ -129,7 +137,9 @@ export default function EtablissementsPage() {
         .from("eleves")
         .update({
           paiement_effectue: true,
-          paiement_montant: payload.prise_en_charge_montant,
+          // Même repli que le déclencheur en base : sans montant de prise en
+          // charge, c'est le tarif propre à l'établissement qui s'applique.
+          paiement_montant: payload.prise_en_charge_montant ?? payload.prix_inscription,
           paiement_date: new Date().toISOString(),
           paiement_mode: payload.prise_en_charge_financeur
             ? `Prise en charge — ${payload.prise_en_charge_financeur}`
@@ -267,6 +277,21 @@ export default function EtablissementsPage() {
                 >
                   <span className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${form.actif ? "translate-x-5" : "translate-x-0"}`} />
                 </button>
+              </div>
+
+              {/* Un établissement peut avoir son propre tarif : convention, subvention locale. */}
+              <div>
+                <label className="label">Prix d&apos;inscription propre à cet établissement (€)</label>
+                <input
+                  value={form.prix_inscription}
+                  onChange={(e) => setForm({ ...form, prix_inscription: e.target.value })}
+                  className="input"
+                  inputMode="decimal"
+                  placeholder="Laisser vide : le prix du club s'applique"
+                />
+                <p className="text-[11px] text-gray-400 mt-1">
+                  S&apos;applique au paiement en ligne des familles de cet établissement et au montant proposé par défaut.
+                </p>
               </div>
 
               {/* Prise en charge — une association règle pour tout l'établissement */}

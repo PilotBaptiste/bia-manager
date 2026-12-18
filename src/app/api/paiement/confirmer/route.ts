@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
 import { clesDuClub, lirePaiement } from "@/lib/stripe";
+import { envoyerRecuPaiement } from "@/lib/recuEnvoi";
 
 /**
  * POST /api/paiement/confirmer { reference }
@@ -70,6 +71,7 @@ export async function POST(req: Request) {
     .eq("id", paiement.id);
 
   // Le dossier de l'élève passe en « payé » : le vol 1 devient réservable
+  let emailEleve: string | null = null;
   if (paiement.eleve_id) {
     await supabase
       .from("eleves")
@@ -81,7 +83,32 @@ export async function POST(req: Request) {
       })
       .eq("id", paiement.eleve_id)
       .eq("organisation_id", orgId);
+
+    const { data: e } = await supabase
+      .from("eleves").select("parent_email").eq("id", paiement.eleve_id).maybeSingle();
+    emailEleve = e?.parent_email ?? null;
   }
 
-  return NextResponse.json({ statut: "paye", eleve_id: paiement.eleve_id });
+  // Le reçu part après l'encaissement, jamais avant, et son échec ne remet
+  // rien en cause : l'argent est encaissé, le dossier est à jour.
+  let recu: { numero: string | null; envoye: boolean } = { numero: null, envoye: false };
+  try {
+    recu = await envoyerRecuPaiement({
+      orgId,
+      paiementId: paiement.id,
+      eleveId: paiement.eleve_id ?? null,
+      montant: Number(paiement.montant),
+      reference,
+      destinataire: etat.payeurEmail || emailEleve || "",
+    });
+  } catch (e: any) {
+    console.error("Reçu de paiement:", e?.message);
+  }
+
+  return NextResponse.json({
+    statut: "paye",
+    eleve_id: paiement.eleve_id,
+    recu_numero: recu.numero,
+    recu_envoye: recu.envoye,
+  });
 }

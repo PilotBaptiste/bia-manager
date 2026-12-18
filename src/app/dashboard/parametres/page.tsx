@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Settings2, Save, Loader2, FileSignature, Download, Eye, Info, CalendarDays, Plus, CheckCircle2, AlertTriangle, Edit, X, LockKeyhole, LockKeyholeOpen, MessageCircle } from "lucide-react";
+import { Settings2, Save, Loader2, FileSignature, Download, Eye, Info, CalendarDays, Plus, CheckCircle2, AlertTriangle, Edit, X, LockKeyhole, LockKeyholeOpen, MessageCircle, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
 import { useYear } from "@/contexts/YearContext";
 
@@ -178,10 +178,15 @@ export default function ParametresPage() {
     email_support: "Email du support affiché aux familles",
     message_support: "Message affiché aux familles (horaires, consignes…)",
     vol2_sans_bia: "Autoriser le vol 2 même sans le BIA",
+    club_raison_sociale: "Dénomination exacte de l'association",
+    club_adresse: "Adresse du siège social",
+    club_siret: "SIRET, ou numéro RNA (W…)",
+    club_tva_mention: "Mention de TVA portée sur les reçus",
   };
   const CLUB_KEYS = ["nom_aeroclub", "sigle_aeroclub", "email_aeroclub", "telephone_aeroclub", "lieu_vol"];
   const SUPPORT_KEYS = ["email_support", "telephone_support", "whatsapp_support", "message_support"];
   const REGLES_KEYS = ["vol2_sans_bia"];
+  const LEGAL_KEYS = ["club_raison_sociale", "club_adresse", "club_siret", "club_tva_mention"];
 
   const variables = [
     { var: "{PARENT_NOM}", desc: "Prénom + Nom du parent" },
@@ -258,6 +263,23 @@ export default function ParametresPage() {
               </div>
             ))}
             <p className="text-[11px] text-gray-400">Ces informations apparaissent dans les emails, les attestations et les écrans de connexion.</p>
+          </div>
+          <div className="card">
+            <h2 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <ReceiptText className="w-4 h-4 text-brand-400" /> Identité sur les reçus
+            </h2>
+            {LEGAL_KEYS.map(cle => params.find(p => p.cle === cle)).filter(Boolean).map((p: any) => (
+              <div key={p.cle} className="mb-3">
+                <label className="label">{labels[p.cle] || p.cle}</label>
+                <input value={p.valeur} onChange={e => updateParam(p.cle, e.target.value)} className="input" />
+              </div>
+            ))}
+            <p className="text-[11px] text-gray-400">
+              Ces informations figurent sur le reçu envoyé à la famille après un paiement en ligne. Pour une
+              prestation à partir de 25 €, la remise d&apos;une note nommant le prestataire est obligatoire :
+              renseignez au moins la dénomination et l&apos;adresse. La mention de TVA est à faire confirmer par
+              votre comptable.
+            </p>
           </div>
           <div className="card">
             <h2 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
