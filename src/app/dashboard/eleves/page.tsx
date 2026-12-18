@@ -2466,7 +2466,7 @@ export default function ElevesPage() {
                         value={
                           (s as any).vol1_skippe
                             ? "Décliné par l'élève"
-                            : s.paiement_effectue && s.attestation_signee
+                            : s.paiement_effectue && attestationOk(s)
                               ? "Peut réserver"
                               : "Conditions non remplies"
                         }
@@ -3140,7 +3140,7 @@ export default function ElevesPage() {
                       <Dot ok={s.paiement_effectue} />
                     </td>
                     <td className="px-3 py-2.5">
-                      <Dot ok={s.attestation_signee} />
+                      <Dot ok={attestationOk(s)} />
                     </td>
                     <td className="px-3 py-2.5">
                       {(() => {
