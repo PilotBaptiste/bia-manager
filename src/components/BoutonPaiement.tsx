@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { CreditCard, Loader2 } from "lucide-react";
 
-/** Démarre le paiement en ligne de la cotisation BIA et renvoie vers HelloAsso. */
+/** Démarre le paiement en ligne de la cotisation BIA et renvoie vers Stripe. */
 export default function BoutonPaiement({ eleveId }: { eleveId: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export default function BoutonPaiement({ eleveId }: { eleveId: string }) {
         Payer en ligne
       </button>
       {error && <p className="text-[11px] text-red-600 mt-1">{error}</p>}
-      {!error && <p className="text-[11px] text-gray-500 mt-1">Paiement sécurisé par HelloAsso</p>}
+      {!error && <p className="text-[11px] text-gray-500 mt-1">Paiement sécurisé par Stripe</p>}
     </div>
   );
 }

@@ -37,7 +37,7 @@ export const MODULES: ModuleDef[] = [
   { key: "cours", label: "Cours en ligne", categorie: "Documents",
     nav: { href: "/dashboard/cours", icon: "GraduationCap", roles: ["superadmin", "coordinateur", "pilote", "gerant", "parent", "formateur"] },
     description: "Documents, liens, QCM et devoirs notés. Donne accès au rôle formateur, limité à ses établissements." },
-  { key: "paiement_en_ligne", label: "Paiement en ligne (HelloAsso)", categorie: "Finances",
+  { key: "paiement_en_ligne", label: "Paiement en ligne (Stripe)", categorie: "Finances",
     description: "Les familles paient la cotisation BIA par carte ; le règlement est marqué payé automatiquement." },
   { key: "frais_supplementaires", label: "Frais supplémentaires", categorie: "Finances",
     description: "Dépenses et recettes hors vols imputées au budget BIA — cocktail, dîner, fournitures (onglet Finances)." },

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { requireRole } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
-import { clesDuClub, creerPaiement } from "@/lib/helloasso";
+import { clesDuClub, creerPaiement } from "@/lib/stripe";
 import { getOrgById } from "@/lib/org";
 import { getClubInfo } from "@/lib/club";
 import { clubUrl } from "@/lib/tenant";
@@ -11,7 +11,7 @@ import { PARENT_COLUMNS, estParentDe } from "@/lib/parents";
 /**
  * POST /api/paiement/checkout { eleve_id }
  * Démarre un paiement de la cotisation BIA pour un élève et renvoie
- * l'adresse de la page de paiement HelloAsso.
+ * l'adresse de la page de paiement Stripe.
  */
 export async function POST(req: Request) {
   const auth = await requireRole();
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
       payeur: { email: auth.email ?? undefined, prenom: auth.profile?.prenom, nom: auth.profile?.nom },
     });
   } catch (e: any) {
-    console.error("HelloAsso checkout:", e?.message);
+    console.error("Stripe checkout:", e?.message);
     return NextResponse.json({ error: e?.message ?? "Paiement indisponible" }, { status: 502 });
   }
 
