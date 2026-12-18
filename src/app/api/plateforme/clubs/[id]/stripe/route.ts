@@ -30,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       renseignee: !!cle,
       // De quoi reconnaître la clé sans jamais la révéler.
       apercu: cle ? `…${cle.slice(-4)}` : "",
-      mode_test: cle.startsWith("sk_test_"),
+      mode_test: /^[sr]k_test_/.test(cle),
       updated_at: data?.updated_at ?? null,
     },
   });
@@ -64,9 +64,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!cle) {
     return NextResponse.json({ error: "La clé secrète est obligatoire." }, { status: 400 });
   }
-  if (!/^sk_(test|live)_/.test(cle)) {
+  if (!/^(sk|rk)_(test|live)_/.test(cle)) {
     return NextResponse.json(
-      { error: "Ce n'est pas une clé secrète Stripe : elle commence par sk_test_ ou sk_live_. La clé publique (pk_) ne sert à rien ici." },
+      { error: "Ce n'est pas une clé serveur Stripe : elle commence par sk_ ou rk_, suivi de test_ ou live_. La clé publique (pk_) ne sert à rien ici." },
       { status: 400 },
     );
   }

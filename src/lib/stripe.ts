@@ -137,5 +137,5 @@ export async function verifierCle(secretKey: string): Promise<{ testMode: boolea
   } catch (e: any) {
     throw traduire(e);
   }
-  return { testMode: cle.startsWith("sk_test_") };
+  return { testMode: /^[sr]k_test_/.test(cle) };
 }
