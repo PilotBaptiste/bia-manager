@@ -100,23 +100,22 @@ export default function PlateformePage() {
   const [toggling, setToggling] = useState<Club | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Clés HelloAsso du club : chaque aéroclub encaisse sur son propre compte
+  // Clé Stripe du club : chaque aéroclub encaisse sur son propre compte
   const [haFor, setHaFor] = useState<Club | null>(null);
-  const [haForm, setHaForm] = useState({ client_id: "", client_secret: "", slug: "" });
-  const [haSecretRenseigne, setHaSecretRenseigne] = useState(false);
+  const [cleStripe, setCleStripe] = useState("");
+  const [stripeEtat, setStripeEtat] = useState<{ renseignee: boolean; apercu: string; mode_test: boolean } | null>(null);
   const [haLoading, setHaLoading] = useState(false);
 
-  async function openHelloAsso(c: Club) {
+  async function openStripe(c: Club) {
     setHaFor(c);
-    setHaForm({ client_id: "", client_secret: "", slug: "" });
-    setHaSecretRenseigne(false);
+    setCleStripe("");
+    setStripeEtat(null);
     setHaLoading(true);
     try {
-      const data = await api<{ helloasso: { client_id: string; slug: string; secret_renseigne: boolean } }>(
-        `/api/plateforme/clubs/${c.id}/helloasso`,
+      const data = await api<{ stripe: { renseignee: boolean; apercu: string; mode_test: boolean } }>(
+        `/api/plateforme/clubs/${c.id}/stripe`,
       );
-      setHaForm({ client_id: data.helloasso.client_id, client_secret: "", slug: data.helloasso.slug });
-      setHaSecretRenseigne(data.helloasso.secret_renseigne);
+      setStripeEtat(data.stripe);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -124,16 +123,17 @@ export default function PlateformePage() {
     }
   }
 
-  async function saveHelloAsso() {
+  async function saveStripe() {
     if (!haFor) return;
     setSaving(true);
     try {
-      const res = await api<{ verifie?: boolean; message?: string }>(`/api/plateforme/clubs/${haFor.id}/helloasso`, {
+      const res = await api<{ mode_test?: boolean }>(`/api/plateforme/clubs/${haFor.id}/stripe`, {
         method: "PUT",
-        body: JSON.stringify(haForm),
+        body: JSON.stringify({ secret_key: cleStripe }),
       });
-      if (res.verifie) toast.success(`HelloAsso connecté pour ${haFor.nom}`);
-      else toast.warning(res.message ?? "Clés enregistrées, mais HelloAsso ne les a pas validées.");
+      toast.success(
+        `Stripe connecté pour ${haFor.nom}${res.mode_test ? " — mode test, aucun argent ne circule" : " — mode réel"}`,
+      );
       setHaFor(null);
     } catch (e: any) {
       toast.error(e.message);
@@ -142,15 +142,15 @@ export default function PlateformePage() {
     }
   }
 
-  async function effacerHelloAsso() {
+  async function effacerStripe() {
     if (!haFor) return;
     setSaving(true);
     try {
-      await api(`/api/plateforme/clubs/${haFor.id}/helloasso`, {
+      await api(`/api/plateforme/clubs/${haFor.id}/stripe`, {
         method: "PUT",
         body: JSON.stringify({ effacer: true }),
       });
-      toast.success("Configuration HelloAsso effacée");
+      toast.success("Clé Stripe effacée — le club repasse en paiement hors ligne");
       setHaFor(null);
     } catch (e: any) {
       toast.error(e.message);
@@ -487,9 +487,9 @@ export default function PlateformePage() {
                           </button>
                           {(c.modules ?? []).includes("paiement_en_ligne") && (
                             <button
-                              onClick={() => openHelloAsso(c)}
+                              onClick={() => openStripe(c)}
                               className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"
-                              title="Clés HelloAsso du club"
+                              title="Clé Stripe du club"
                             >
                               <CreditCard className="w-3.5 h-3.5" />
                             </button>
@@ -773,12 +773,12 @@ export default function PlateformePage() {
           <div className="absolute inset-0 bg-black/40" />
           <div onClick={(e) => e.stopPropagation()} className="relative bg-white rounded-2xl p-6 w-full max-w-lg shadow-xl">
             <div className="flex items-center justify-between mb-1">
-              <h3 className="text-lg font-bold text-gray-900">HelloAsso — {haFor.nom}</h3>
+              <h3 className="text-lg font-bold text-gray-900">Stripe — {haFor.nom}</h3>
               <button onClick={() => setHaFor(null)} className="p-1.5 rounded-lg hover:bg-gray-100"><X className="w-4 h-4" /></button>
             </div>
             <p className="text-sm text-gray-500 mb-4">
-              Ce club encaisse sur <strong>son propre compte HelloAsso</strong>. Récupérez les clés dans
-              son espace HelloAsso : Mon compte › Intégrations › API. La clé secrète est stockée côté serveur
+              Ce club encaisse sur <strong>son propre compte Stripe</strong>. La clé secrète se trouve dans
+              son tableau de bord Stripe, rubrique Développeurs › Clés API. Elle est conservée côté serveur
               et n&apos;est jamais renvoyée ici.
             </p>
 
@@ -786,51 +786,44 @@ export default function PlateformePage() {
               <div className="flex items-center justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-brand-400" /></div>
             ) : (
               <div className="space-y-3">
+                {stripeEtat?.renseignee && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-[12px] text-emerald-800">
+                    Une clé est déjà enregistrée (<span className="font-mono">{stripeEtat.apercu}</span>)
+                    {stripeEtat.mode_test ? " en mode test" : " en mode réel"}. Saisir une nouvelle clé la remplace.
+                  </div>
+                )}
                 <div>
-                  <label className="label">Nom de l&apos;organisation HelloAsso (slug) *</label>
-                  <input
-                    value={haForm.slug}
-                    onChange={(e) => setHaForm({ ...haForm, slug: e.target.value })}
-                    className="input"
-                    placeholder="aero-club-du-bassin-d-arcachon"
-                  />
-                  <p className="text-[11px] text-gray-400 mt-1">
-                    Visible dans l&apos;adresse de la page HelloAsso du club : helloasso.com/associations/<strong>ce-nom</strong>
-                  </p>
-                </div>
-                <div>
-                  <label className="label">Identifiant client (client_id) *</label>
-                  <input
-                    value={haForm.client_id}
-                    onChange={(e) => setHaForm({ ...haForm, client_id: e.target.value })}
-                    className="input font-mono text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="label">Clé secrète (client_secret) {haSecretRenseigne ? "" : "*"}</label>
+                  <label className="label">Clé secrète Stripe *</label>
                   <input
                     type="password"
-                    value={haForm.client_secret}
-                    onChange={(e) => setHaForm({ ...haForm, client_secret: e.target.value })}
+                    value={cleStripe}
+                    onChange={(e) => setCleStripe(e.target.value)}
                     className="input font-mono text-sm"
-                    placeholder={haSecretRenseigne ? "Déjà enregistrée — laisser vide pour la conserver" : ""}
+                    placeholder="sk_test_… ou sk_live_…"
                     autoComplete="off"
                   />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    La clé publique (pk_…) ne sert à rien ici : la page de paiement est hébergée par Stripe.
+                    Les moyens de paiement proposés aux familles sont ceux activés dans le tableau de bord
+                    Stripe du club — laissez la carte seule, le prélèvement SEPA met plusieurs jours à se
+                    dénouer alors que l&apos;encaissement ouvre la réservation du vol 1.
+                  </p>
                 </div>
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[12px] text-amber-800">
-                  Le compte HelloAsso du club doit être <strong>validé par HelloAsso</strong> et avoir
-                  l&apos;autorisation Checkout, sinon les paiements seront refusés.
+                  Avec une clé <span className="font-mono">sk_test_</span>, aucun argent ne circule : c&apos;est
+                  le mode à utiliser pour essayer. Pour encaisser réellement, le compte Stripe du club doit être
+                  activé — statuts, SIRET et IBAN renseignés chez Stripe.
                 </div>
               </div>
             )}
 
             <div className="flex justify-between gap-2 mt-5 pt-4 border-t border-gray-100">
-              <button onClick={effacerHelloAsso} disabled={saving || haLoading} className="btn-secondary btn-sm text-red-500 border-red-200 hover:bg-red-50">
-                Effacer la configuration
+              <button onClick={effacerStripe} disabled={saving || haLoading} className="btn-secondary btn-sm text-red-500 border-red-200 hover:bg-red-50">
+                Effacer la clé
               </button>
               <div className="flex gap-2">
                 <button onClick={() => setHaFor(null)} className="btn-secondary btn-sm">Annuler</button>
-                <button onClick={saveHelloAsso} disabled={saving || haLoading} className="btn-primary btn-sm">
+                <button onClick={saveStripe} disabled={saving || haLoading || !cleStripe.trim()} className="btn-primary btn-sm">
                   {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null} Enregistrer et vérifier
                 </button>
               </div>

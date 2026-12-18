@@ -21,7 +21,7 @@ export default function RetourPaiementPage() {
     }
     let annule = false;
 
-    // HelloAsso peut mettre quelques secondes à finaliser : on revérifie jusqu'à 5 fois.
+    // Stripe peut mettre quelques secondes à finaliser : on revérifie jusqu'à 5 fois.
     async function verifier() {
       const res = await fetch("/api/paiement/confirmer", {
         method: "POST",
@@ -81,7 +81,7 @@ export default function RetourPaiementPage() {
             <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
             <h1 className="text-lg font-bold text-gray-900">Paiement en cours de traitement</h1>
             <p className="text-sm text-gray-600 mt-1">
-              HelloAsso n&apos;a pas encore confirmé le paiement. Il sera enregistré automatiquement
+              Stripe n&apos;a pas encore confirmé le paiement. Il sera enregistré automatiquement
               dès réception — rechargez cette page dans quelques minutes.
             </p>
             <div className="flex justify-center gap-2 mt-5">

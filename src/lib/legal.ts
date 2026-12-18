@@ -66,6 +66,13 @@ export const HEBERGEURS = [
     site: "https://resend.com",
     note: "Seuls l'adresse du destinataire et le contenu du message transitent par ce service.",
   },
+  {
+    role: "Paiement en ligne",
+    nom: "Stripe Technology Europe Limited",
+    adresse: "25/28 North Wall Quay, Dublin 1, D01 H104, Irlande",
+    site: "https://stripe.com",
+    note: "Concerne les seuls aéroclubs qui ont activé le paiement par carte. La page de paiement est celle de Stripe : aucun numéro de carte ne passe par cette application.",
+  },
 ] as const;
 
 /** Ce que l'application enregistre réellement, catégorie par catégorie. */
@@ -102,7 +109,7 @@ export const DONNEES = [
   {
     titre: "Paiements",
     details: "Montant, date et mode de règlement de la cotisation BIA. Aucune coordonnée bancaire n'est enregistrée.",
-    pourquoi: "Suivre les règlements. Les paiements par carte sont traités par HelloAsso, qui ne nous transmet aucun numéro de carte.",
+    pourquoi: "Suivre les règlements. Les paiements par carte sont traités par Stripe, qui ne nous transmet aucun numéro de carte.",
   },
   {
     titre: "Formation en ligne",
