@@ -127,12 +127,12 @@ export default function PlateformePage() {
     if (!haFor) return;
     setSaving(true);
     try {
-      const res = await api<{ compte?: string; mode_test?: boolean }>(`/api/plateforme/clubs/${haFor.id}/stripe`, {
+      const res = await api<{ mode_test?: boolean }>(`/api/plateforme/clubs/${haFor.id}/stripe`, {
         method: "PUT",
         body: JSON.stringify({ secret_key: cleStripe }),
       });
       toast.success(
-        `Stripe connecté pour ${haFor.nom}${res.compte ? ` — compte ${res.compte}` : ""}${res.mode_test ? " (mode test)" : ""}`,
+        `Stripe connecté pour ${haFor.nom}${res.mode_test ? " — mode test, aucun argent ne circule" : " — mode réel"}`,
       );
       setHaFor(null);
     } catch (e: any) {
@@ -804,6 +804,9 @@ export default function PlateformePage() {
                   />
                   <p className="text-[11px] text-gray-400 mt-1">
                     La clé publique (pk_…) ne sert à rien ici : la page de paiement est hébergée par Stripe.
+                    Les moyens de paiement proposés aux familles sont ceux activés dans le tableau de bord
+                    Stripe du club — laissez la carte seule, le prélèvement SEPA met plusieurs jours à se
+                    dénouer alors que l&apos;encaissement ouvre la réservation du vol 1.
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[12px] text-amber-800">

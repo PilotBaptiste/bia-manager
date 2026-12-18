@@ -67,9 +67,10 @@ export async function creerPaiement(cles: ClesStripe, d: DemandePaiement): Promi
     session = await client(cles).checkout.sessions.create({
       mode: "payment",
       locale: "fr",
-      // Carte seule : le prélèvement SEPA met plusieurs jours à se dénouer, or
-      // c'est l'encaissement qui ouvre la réservation du vol 1.
-      payment_method_types: ["card"],
+      // Les moyens de paiement acceptés sont ceux que le club a activés dans
+      // son tableau de bord Stripe. Laisser la carte seule : le prélèvement
+      // SEPA met plusieurs jours à se dénouer, or c'est l'encaissement qui
+      // ouvre la réservation du vol 1.
       line_items: [
         {
           quantity: 1,
@@ -123,17 +124,18 @@ export async function lirePaiement(cles: ClesStripe, checkoutId: string): Promis
 }
 
 /**
- * Vérifie qu'une clé répond et dit à quel compte elle appartient, pour que la
- * console confirme la configuration au lieu de la supposer.
+ * Vérifie qu'une clé répond vraiment, pour que la console confirme la
+ * configuration au lieu de la supposer. On interroge la liste des sessions de
+ * paiement : lecture seule, sans effet, et c'est exactement le droit dont
+ * l'application a besoin — une clé restreinte qui ne l'aurait pas serait
+ * acceptée à tort par un simple test d'authentification.
  */
-export async function verifierCle(secretKey: string): Promise<{ compte: string; testMode: boolean }> {
+export async function verifierCle(secretKey: string): Promise<{ testMode: boolean }> {
+  const cle = secretKey.trim();
   try {
-    const compte = await new Stripe(secretKey.trim()).accounts.retrieve();
-    return {
-      compte: compte.business_profile?.name || compte.email || compte.id,
-      testMode: secretKey.trim().startsWith("sk_test_"),
-    };
+    await new Stripe(cle).checkout.sessions.list({ limit: 1 });
   } catch (e: any) {
     throw traduire(e);
   }
+  return { testMode: cle.startsWith("sk_test_") };
 }

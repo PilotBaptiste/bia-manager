@@ -73,9 +73,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   // On vérifie la clé avant de l'enregistrer : une clé fausse ne doit pas
   // rester en base à faire échouer les paiements des familles.
-  let compte;
+  let verif;
   try {
-    compte = await verifierCle(cle);
+    verif = await verifierCle(cle);
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "Stripe refuse cette clé" }, { status: 400 });
   }
@@ -88,5 +88,5 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: `Enregistrement impossible : ${error.message}` }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, verifie: true, compte: compte.compte, mode_test: compte.testMode });
+  return NextResponse.json({ ok: true, verifie: true, mode_test: verif.testMode });
 }
