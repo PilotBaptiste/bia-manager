@@ -77,7 +77,10 @@ export async function POST(req: Request) {
       .from("eleves")
       .update({
         paiement_effectue: true,
-        paiement_mode: "Stripe",
+        // La référence est le « client reference ID » envoyé à Stripe : c'est
+        // elle qu'on colle dans la recherche du tableau de bord Stripe pour
+        // retrouver la transaction depuis la fiche de l'élève.
+        paiement_mode: `Stripe — ${reference}`,
         paiement_montant: paiement.montant,
         paiement_date: new Date().toISOString(),
       })
