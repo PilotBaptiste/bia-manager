@@ -799,10 +799,13 @@ export default function PlateformePage() {
                     value={cleStripe}
                     onChange={(e) => setCleStripe(e.target.value)}
                     className="input font-mono text-sm"
-                    placeholder="sk_test_… ou sk_live_…"
+                    placeholder="rk_live_… ou sk_live_…"
                     autoComplete="off"
                   />
                   <p className="text-[11px] text-gray-400 mt-1">
+                    Préférez une <strong>clé restreinte</strong> (rk_…) limitée aux sessions Checkout en
+                    écriture : si elle fuite, elle ne donne accès ni aux clients, ni aux remboursements, ni
+                    aux virements. Une clé secrète complète (sk_…) fonctionne aussi.
                     La clé publique (pk_…) ne sert à rien ici : la page de paiement est hébergée par Stripe.
                     Les moyens de paiement proposés aux familles sont ceux activés dans le tableau de bord
                     Stripe du club — laissez la carte seule, le prélèvement SEPA met plusieurs jours à se
@@ -810,7 +813,7 @@ export default function PlateformePage() {
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[12px] text-amber-800">
-                  Avec une clé <span className="font-mono">sk_test_</span>, aucun argent ne circule : c&apos;est
+                  Avec une clé <span className="font-mono">test_</span>, aucun argent ne circule : c&apos;est
                   le mode à utiliser pour essayer. Pour encaisser réellement, le compte Stripe du club doit être
                   activé — statuts, SIRET et IBAN renseignés chez Stripe.
                 </div>
