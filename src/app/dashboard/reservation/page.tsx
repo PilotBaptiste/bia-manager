@@ -36,8 +36,21 @@ export default function ReservationPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [confirmCancelLoading, setConfirmCancelLoading] = useState(false);
-  const { activeExamDate } = useYear();
+  const { activeExamDate, annees } = useYear();
   const biaExamDate = activeExamDate || "";
+
+  /**
+   * Date d'examen qui s'applique à un élève : celle de son année de BIA.
+   * Un élève inscrit en 2027 ne doit pas être bloqué parce que l'examen de
+   * l'année encore marquée active, 2026, est derrière nous.
+   */
+  const examenDeLEleve = (e: any) => {
+    const sienne = annees.find((a: any) => a.id === e?.annee_id);
+    // Année connue sans date d'examen = aucune échéance, donc aucun blocage.
+    // Se rabattre sur l'année active rejouerait l'examen d'une autre promotion.
+    if (sienne) return sienne.date_examen_bia || "";
+    return biaExamDate;
+  };
 
   function parisToday() {
     return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" });
@@ -46,7 +59,8 @@ export default function ReservationPage() {
   function vol1Blocage(e: any): string | null {
     if (e.vol1_skippe) return "Le vol 1 a été passé pour cet élève.";
     if (e.bia_resultat === "Non admis") return "Vol 1 impossible : BIA non admis.";
-    if (biaExamDate && biaExamDate < parisToday()) return "Vol 1 impossible : la date de l'examen BIA est passée.";
+    const examen = examenDeLEleve(e);
+    if (examen && examen < parisToday()) return "Vol 1 impossible : la date de l'examen BIA est passée.";
     return null;
   }
 
