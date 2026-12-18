@@ -12,6 +12,10 @@ const ClubContext = createContext<ClubInfo>({
   telephoneSupport: "",
   emailSupport: "",
   messageSupport: "",
+  raisonSociale: "",
+  adresse: "",
+  siret: "",
+  tvaMention: "",
 });
 
 export function ClubProvider({ club, children }: { club: ClubInfo; children: React.ReactNode }) {

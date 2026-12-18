@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { requireRole } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
 import { clesDuClub, creerPaiement } from "@/lib/stripe";
+import { nombre, prixInscription } from "@/lib/prix";
 import { getOrgById } from "@/lib/org";
 import { getClubInfo } from "@/lib/club";
 import { clubUrl } from "@/lib/tenant";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
 
   const { data: eleve } = await supabase
     .from("eleves")
-    .select(`id, nom, prenom, paiement_effectue, archive, abandonne, ${PARENT_COLUMNS}`)
+    .select(`id, nom, prenom, paiement_effectue, archive, abandonne, etablissement:etablissements(prix_inscription), ${PARENT_COLUMNS}`)
     .eq("id", eleve_id)
     .eq("organisation_id", orgId)
     .maybeSingle();
@@ -63,12 +64,20 @@ export async function POST(req: Request) {
     );
   }
 
-  // Montant : le prix d'inscription du club
+  // Montant : le prix de l'établissement de l'élève s'il en a un, sinon celui du club.
   const { data: prix } = await supabase
     .from("parametres").select("valeur").eq("organisation_id", orgId).eq("cle", "prix_inscription").maybeSingle();
-  const montant = parseFloat(String(prix?.valeur ?? "")) || 0;
+  const prixEtab = nombre((eleve as any).etablissement?.prix_inscription);
+  const montant = prixInscription(prixEtab, prix?.valeur);
   if (montant <= 0) {
-    return NextResponse.json({ error: "Le prix d'inscription n'est pas renseigné par l'aéroclub" }, { status: 503 });
+    return NextResponse.json(
+      {
+        error: prixEtab !== null
+          ? "Aucun montant n'est à régler pour l'établissement de cet élève. Rapprochez-vous de l'aéroclub."
+          : "Le prix d'inscription n'est pas renseigné par l'aéroclub",
+      },
+      { status: 503 },
+    );
   }
 
   // Un paiement déjà en attente pour cet élève est réutilisé plutôt que dupliqué

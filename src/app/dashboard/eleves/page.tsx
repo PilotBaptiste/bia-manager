@@ -33,6 +33,7 @@ import ConfirmModal from "@/components/ConfirmModal";
 import InvitationParentsModal, { regrouperParents, type ParentInvitable } from "@/components/InvitationParentsModal";
 import { anneeSession, dateNaissanceMin, eligiblePrimeFfa, libellePrimeFfa, MONTANT_PRIME_FFA } from "@/lib/primeFfa";
 import { attestationOk, estMajeur, FILTRE_ATTESTATION_MANQUANTE } from "@/lib/majorite";
+import { nombre } from "@/lib/prix";
 import { fromDb } from "@/components/DesiderataGrid";
 
 function Dot({ ok }: { ok: boolean }) {
@@ -213,6 +214,16 @@ export default function ElevesPage() {
   const [profileId, setProfileId] = useState("");
   const [profile, setProfile] = useState<any>(null);
   const [defaultMontant, setDefaultMontant] = useState("80");
+
+  /**
+   * Montant à proposer pour un élève : le prix de son établissement s'il en a
+   * un — zéro compris, une inscription peut être offerte — sinon celui du club.
+   */
+  function montantPourEtab(etabId?: string | null): number {
+    const propre = nombre((etablissements.find((x: any) => x.id === etabId) as any)?.prix_inscription);
+    if (propre !== null) return propre;
+    return parseFloat(defaultMontant) || 80;
+  }
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<any | null>(null);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
@@ -573,7 +584,8 @@ export default function ElevesPage() {
   function openCreate() {
     setEditingId(null);
     setShowParent2(false);
-    setForm({ ...emptyForm, paiement_montant: defaultMontant, etablissement_id: etablissements[0]?.id || "" });
+    const premier = etablissements[0]?.id || "";
+    setForm({ ...emptyForm, paiement_montant: String(montantPourEtab(premier)), etablissement_id: premier });
     setFormError(null);
     setShowForm(true);
   }
@@ -710,7 +722,7 @@ export default function ElevesPage() {
       ? eleves.find((e: any) => e.id === editingId) ?? (selected?.id === editingId ? selected : null)
       : null;
     const montantParse = parseFloat(String(form.paiement_montant).replace(",", "."));
-    const montantSaisi = Number.isFinite(montantParse) ? montantParse : (parseFloat(defaultMontant) || 80);
+    const montantSaisi = Number.isFinite(montantParse) ? montantParse : montantPourEtab(form.etablissement_id);
     const attestationDate = form.attestation_signee
       ? (original?.attestation_signee && original?.attestation_date ? original.attestation_date : new Date().toISOString())
       : null;
@@ -1161,9 +1173,14 @@ export default function ElevesPage() {
               <label className="label">Etablissement</label>
               <select
                 value={form.etablissement_id}
-                onChange={(e) =>
-                  setForm({ ...form, etablissement_id: e.target.value })
-                }
+                onChange={(e) => {
+                  const intact = String(form.paiement_montant) === String(montantPourEtab(form.etablissement_id));
+                  setForm({
+                    ...form,
+                    etablissement_id: e.target.value,
+                    ...(intact ? { paiement_montant: String(montantPourEtab(e.target.value)) } : {}),
+                  });
+                }}
                 className="select"
               >
                 <option value="">—</option>
@@ -2789,17 +2806,32 @@ export default function ElevesPage() {
     const targets = visibleSelected.filter((e) => !e.paiement_effectue);
     if (targets.length === 0) { toast.info("Tous les élèves sélectionnés ont déjà payé"); return; }
     setBulkBusy(true);
-    const montant = parseFloat(defaultMontant) || 80;
-    const { data, error } = await supabase
-      .from("eleves")
-      .update({ paiement_effectue: true, paiement_montant: montant })
-      .in("id", targets.map((e) => e.id))
-      .select("id");
+    // Les élèves sélectionnés peuvent venir d'établissements aux tarifs
+    // différents : un seul montant pour tous fausserait la comptabilité.
+    const parMontant = new Map<number, string[]>();
+    for (const e of targets) {
+      const m = montantPourEtab(e.etablissement_id);
+      parMontant.set(m, [...(parMontant.get(m) ?? []), e.id]);
+    }
+    let n = 0;
+    let echec: string | null = null;
+    for (const [montant, ids] of parMontant) {
+      const { data, error } = await supabase
+        .from("eleves")
+        .update({ paiement_effectue: true, paiement_montant: montant })
+        .in("id", ids)
+        .select("id");
+      if (error) { echec = error.message; break; }
+      n += data?.length ?? 0;
+    }
     setBulkBusy(false);
-    if (error) { toast.error(`Erreur : ${error.message}`); return; }
-    const n = data?.length ?? 0;
+    if (echec) { toast.error(`Erreur : ${echec}`); return; }
     if (n < targets.length) toast.warning(`${n} paiement${n > 1 ? "s" : ""} validé${n > 1 ? "s" : ""} sur ${targets.length} (droits insuffisants pour les autres)`);
-    else toast.success(`${n} paiement${n > 1 ? "s" : ""} validé${n > 1 ? "s" : ""} (${montant} €)`);
+    else {
+      const montants = [...parMontant.keys()];
+      const detail = montants.length === 1 ? `${montants[0]} €` : "tarifs propres à chaque établissement";
+      toast.success(`${n} paiement${n > 1 ? "s" : ""} validé${n > 1 ? "s" : ""} (${detail})`);
+    }
     setSelectedIds(new Set());
     load();
   }

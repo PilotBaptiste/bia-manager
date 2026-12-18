@@ -210,6 +210,11 @@ export async function POST(req: NextRequest) {
       { cle: "lieu_vol", valeur: "", description: "Lieu des vols (une information par ligne)" },
       { cle: "whatsapp_support", valeur: "", description: "Numéro WhatsApp du support, format international sans +" },
       { cle: "telephone_support", valeur: "", description: "Numéro du support affiché" },
+      // Identité portée sur les reçus de paiement : le club est l'émetteur.
+      { cle: "club_raison_sociale", valeur: "", description: "Dénomination exacte de l'association, telle qu'elle figure dans ses statuts" },
+      { cle: "club_adresse", valeur: "", description: "Adresse du siège social, sur une seule ligne" },
+      { cle: "club_siret", valeur: "", description: "SIRET, ou numéro RNA (W…) si l'association n'est pas immatriculée" },
+      { cle: "club_tva_mention", valeur: "TVA non applicable, article 293 B du CGI", description: "Mention de TVA portée sur les reçus. À faire confirmer par votre comptable." },
     );
     const { error: paramError } = await db
       .from("parametres")
